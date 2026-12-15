@@ -1602,3 +1602,66 @@ body[data-theme="rose"] {
         grid-template-columns: 1fr;
     }
 }
+
+
+/* ================================
+   MOBILE APP BOTTOM NAVIGATION BAR
+================================ */
+.mobile-bottom-nav {
+    display: none;
+}
+
+@media (max-width: 768px) {
+    .mobile-bottom-nav {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 64px;
+        background: var(--surface);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border-top: 1px solid var(--border);
+        box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.14);
+        z-index: 1200;
+        display: flex;
+        align-items: center;
+        justify-content: space-around;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    .mb-nav-item {
+        flex: 1;
+        border: none;
+        background: transparent;
+        color: var(--text-muted);
+        text-decoration: none;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+        padding: 6px 2px;
+    }
+
+    .mb-nav-item .mb-icon {
+        font-size: 20px;
+        line-height: 1;
+    }
+
+    .mb-nav-item:active,
+    .mb-nav-item.active {
+        color: var(--primary);
+    }
+
+    .fab-group {
+        bottom: 78px !important;
+    }
+
+    #sidebar {
+        bottom: 74px !important;
+    }
+}

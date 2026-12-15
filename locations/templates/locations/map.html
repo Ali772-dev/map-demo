@@ -4,7 +4,12 @@
 <head>
     <meta charset="UTF-8">
     <title>GeoQuest — İnteraktiv Xəritə</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#2563eb">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" href="{% static 'locations/manifest.json' %}">
+    <link rel="apple-touch-icon" href="{% static 'locations/icon-192.png' %}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -261,6 +266,47 @@
 
     <!-- Xəritə -->
     <div id="map"></div>
+
+    <!-- Mobil Uygulama Alt Menü Barı -->
+    <nav class="mobile-bottom-nav" aria-label="Mobil naviqasiya">
+        <button type="button" class="mb-nav-item active" onclick="closeAllModals()">
+            <span class="mb-icon">🗺️</span>
+            <span>Xəritə</span>
+        </button>
+        <button type="button" class="mb-nav-item" onclick="openExplorer()">
+            <span class="mb-icon">🧭</span>
+            <span>Kəşf Et</span>
+        </button>
+        {% if user.is_authenticated %}
+            <button type="button" class="mb-nav-item" onclick="openQuests()">
+                <span class="mb-icon">🎯</span>
+                <span>Tapşırıq</span>
+            </button>
+            <a href="{% url 'locations:market' %}" class="mb-nav-item">
+                <span class="mb-icon">🛒</span>
+                <span>Mağaza</span>
+            </a>
+            <a href="{% url 'locations:profile' %}" class="mb-nav-item">
+                <span class="mb-icon">👤</span>
+                <span>Profil</span>
+            </a>
+        {% else %}
+            <button type="button" class="mb-nav-item" onclick="openLeaderboard()">
+                <span class="mb-icon">🏆</span>
+                <span>Sıralama</span>
+            </button>
+            <a href="{% url 'locations:login' %}" class="mb-nav-item">
+                <span class="mb-icon">🔑</span>
+                <span>Daxil ol</span>
+            </a>
+        {% endif %}
+    </nav>
+
+    <script>
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register("{% static 'locations/sw.js' %}").catch(() => {});
+        }
+    </script>
 
     <script>
         const isUserAuthenticated = {{ user.is_authenticated|yesno:"true,false" }};

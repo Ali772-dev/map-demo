@@ -9,17 +9,14 @@ from django.conf.urls.static import static
 urlpatterns = [
     path('', RedirectView.as_view(pattern_name='locations:map', permanent=False), name='home'),
     path('admin/', admin.site.urls),
-
+    
     path('locations/', include('locations.urls', namespace='locations')),
-
+    
     path('login/', loc_views.login_view, name='login'),
     path('logout/', loc_views.logout_view, name='logout'),
     path('register/', loc_views.register_view, name='register'),
+    re_path(r'^media/(?P<path>.*)$', serve, {'document_root': settings.MEDIA_ROOT}),
 ]
 
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
-else:
-    urlpatterns += [
-        re_path(r'^media/(?P<path>.*)$', serve, {'document_root': settings.MEDIA_ROOT}),
-    ]

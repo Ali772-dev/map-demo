@@ -3,11 +3,6 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val appUrl: String = (project.findProperty("APP_URL") as String?)
-    ?.trim()
-    ?.ifEmpty { null }
-    ?: "https://geoquest-maps.onrender.com/locations/map/"
-
 android {
     namespace = "com.geoquest.maps"
     compileSdk = 34
@@ -19,16 +14,19 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
-        buildConfigField("String", "APP_URL", "\"$appUrl\"")
-    }
-
-    buildFeatures {
-        buildConfig = true
+        // Canlı Render.com (və ya öz serverinizin) HTTPS URL-si
+        val serverUrl = (project.findProperty("GEOQUEST_URL") as String?)
+            ?: "https://geoquest-maps.onrender.com"
+        buildConfigField("String", "SERVER_URL", "\"$serverUrl\"")
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
 
@@ -39,10 +37,13 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    buildFeatures {
+        buildConfig = true
+    }
 }
 
 dependencies {
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("androidx.activity:activity-ktx:1.9.2")
+    implementation("androidx.core:core-ktx:1.12.0")
+    implementation("androidx.appcompat:appcompat:1.6.1")
+    implementation("androidx.activity:activity-ktx:1.8.2")
 }

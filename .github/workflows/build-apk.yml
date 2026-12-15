@@ -1,17 +1,14 @@
-name: Build Android APK
+name: Build GeoQuest Android APK
 
 on:
-  workflow_dispatch:
-    inputs:
-      app_url:
-        description: "Canlı HTTPS site adresi (ör. https://geoquest-maps.onrender.com/locations/map/)"
-        required: true
-        default: "https://geoquest-maps.onrender.com/locations/map/"
   push:
     branches: [ main ]
-    paths:
-      - 'android_app/**'
-      - '.github/workflows/build-apk.yml'
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: 'Canli Sunucu HTTPS URL (or: https://geoquest-maps.onrender.com)'
+        required: false
+        default: 'https://geoquest-maps.onrender.com'
 
 jobs:
   build-apk:
@@ -23,27 +20,22 @@ jobs:
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
-          distribution: temurin
           java-version: '17'
+          distribution: 'temurin'
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
+          gradle-version: '8.5'
 
       - name: Build Debug APK
         working-directory: android_app
-        env:
-          INPUT_URL: ${{ github.event.inputs.app_url }}
-          SECRET_URL: ${{ secrets.GEOQUEST_APP_URL }}
         run: |
-          TARGET_URL="${INPUT_URL:-${SECRET_URL:-https://geoquest-maps.onrender.com/locations/map/}}"
-          echo "Building APK for URL: $TARGET_URL"
-          gradle assembleDebug -PAPP_URL="$TARGET_URL" --no-daemon
+          URL="${{ github.event.inputs.server_url || 'https://geoquest-maps.onrender.com' }}"
+          gradle assembleDebug -PGEOQUEST_URL="$URL"
 
-      - name: Upload GeoQuest APK
+      - name: Upload GeoQuest.apk
         uses: actions/upload-artifact@v4
         with:
-          name: GeoQuest-Android-APK
+          name: GeoQuest-APK
           path: android_app/app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 30

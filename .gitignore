@@ -12,16 +12,9 @@ __pycache__/
 *$py.class
 *.sqlite3
 *.log
-staticfiles/
 venv/
 .venv/
 env/
-
-# Android Build Outputs
-android_app/.gradle/
-android_app/build/
-android_app/app/build/
-android_app/local.properties
 
 # IDE / OS / Misc
 .vscode/
@@ -29,3 +22,10 @@ android_app/local.properties
 .DS_Store
 Thumbs.db
 *.vsix
+
+# Android Build Outputs
+android_app/local.properties
+android_app/.gradle/
+android_app/build/
+android_app/app/build/
+*.apk

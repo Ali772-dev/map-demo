@@ -2,10 +2,11 @@ services:
   - type: web
     name: geoquest-maps
     runtime: python
-    plan: free
     buildCommand: "./build.sh"
     startCommand: "gunicorn maps_project.wsgi:application"
     envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.0"
       - key: DEBUG
         value: "False"
       - key: SECRET_KEY

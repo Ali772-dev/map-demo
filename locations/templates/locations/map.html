@@ -1,0 +1,280 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="az">
+<head>
+    <meta charset="UTF-8">
+    <title>GeoQuest — İnteraktiv Xəritə</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'locations/map.css' %}">
+</head>
+<body data-theme="{{ user_theme_code|default:'default' }}">
+    <!-- Bildirişlər -->
+    {% if messages %}
+        <div class="messages-container">
+            {% for message in messages %}
+                <div class="django-message">{{ message }}</div>
+            {% endfor %}
+        </div>
+        <script>
+            setTimeout(function () {
+                const container = document.querySelector('.messages-container');
+                if (container) { container.style.display = 'none'; }
+            }, 4000);
+        </script>
+    {% endif %}
+
+    <!-- Üst Axtarış Paneli -->
+    <div class="search-bar-container">
+        <span class="search-icon">🔍</span>
+        <input type="text" id="place-search-input" placeholder="Məkan, restoran və ya tarixi yer axtar..." autocomplete="off">
+        <button type="button" id="search-clear-btn" class="search-clear-btn" title="Təmizlə">✕</button>
+    </div>
+
+    <!-- Turistik Kateqoriya Filtrləri -->
+    <div class="category-chips" id="category-chips">
+        <button type="button" class="cat-chip active" data-category="all">✨ Hamısı</button>
+        <button type="button" class="cat-chip" data-category="historical">🏛️ Tarixi</button>
+        <button type="button" class="cat-chip" data-category="restaurant">🍽️ Restoranlar</button>
+        <button type="button" class="cat-chip" data-category="landmark">📸 Görməli Yerlər</button>
+        <button type="button" class="cat-chip" data-category="park">🌿 Parklar</button>
+    </div>
+
+    <!-- Üst Sağ Navbar HUD -->
+    <nav class="navbar">
+        <button type="button" class="nav-pill-link nav-pill-primary" onclick="openExplorer()" title="Şəhəri Kəşf Et">🧭 Kəşf Et</button>
+        <button type="button" class="nav-icon-btn" onclick="openLeaderboard()" title="Liderlik Cədvəli">🏆</button>
+
+        {% if user.is_authenticated %}
+            <a href="{% url 'locations:market' %}" class="nav-icon-btn" title="Mağaza (Arxa plan, Tema, Çərçivə)">🛒</a>
+            <button type="button" class="nav-icon-btn nav-btn-relative" onclick="openQuests()" title="Günlük & Həftəlik Tapşırıqlar">
+                🎯
+                <span id="quests-badge-dot" class="nav-badge-dot">0</span>
+            </button>
+            <a href="{% url 'locations:favorites' %}" class="nav-icon-btn" title="Seçilmiş yerlər">❤️</a>
+            <button type="button" class="coin-badge" onclick="toggleModal('walletModal', 'walletOverlay')" title="Cüzdan detalları">
+                <span>🪙</span>
+                <span id="navbar-coin-count">{{ user.wallet.coins }}</span> Coin
+            </button>
+            <div class="nav-avatar-wrap" onclick="toggleModal('profileModal', 'profileOverlay')" title="Profil & Çərçivə Mağazası">
+                <img src="{{ user_avatar_url }}" alt="{{ user.username }}" class="navbar-profile-trigger">
+                {% if user_frame_url %}
+                    <div class="nav-frame-overlay" style="background-image: url('{{ user_frame_url }}');"></div>
+                {% endif %}
+            </div>
+            <a href="{% url 'locations:logout' %}" class="nav-pill-link nav-pill-danger">Çıxış</a>
+        {% else %}
+            <a href="{% url 'locations:login' %}" class="nav-pill-link">Daxil ol</a>
+            <a href="{% url 'locations:register' %}" class="nav-pill-link nav-pill-primary">Qeydiyyat</a>
+        {% endif %}
+    </nav>
+
+    <!-- Aşağı Sağ Üzən Düymələr -->
+    <div class="fab-group">
+        {% if user.is_authenticated %}
+            <button id="toggle-live-loc-btn" class="fab-btn {% if user_share_live_location %}active{% endif %}" title="{% if user_share_live_location %}Canlı konumunuz AÇIQDIR (Qapatmaq üçün klikləyin){% else %}Canlı konumunuz QAPALIDIR (Dostlarla paylaşmaq üçün klikləyin){% endif %}">📡</button>
+            <button id="nearby-players-btn" class="fab-btn" title="Canlı konumu açıq dostları göstər/gizlət">👥</button>
+        {% endif %}
+        <button id="my-location-btn" class="fab-btn" title="Mənim mövqeyim">
+            <img src="{% static 'locations/maps-and-flags.png' %}" alt="Mənim mövqeyim">
+        </button>
+    </div>
+
+    <!-- Məkan Detalları Yan Paneli -->
+    <aside id="sidebar">
+        <button type="button" class="close-btn" onclick="hideSidebar()" title="Bağla">✕</button>
+        <div id="sidebar-content">
+            <div id="place-photos"></div>
+            <div id="spot-badges" class="spot-badges-row" style="display:none;"></div>
+            <div id="place-info">
+                <h3 id="place-name">Məkan adı</h3>
+                <p id="spot-description" class="spot-story" style="display:none;"></p>
+                <p id="place-address">Ünvan</p>
+                <p id="place-phone"></p>
+                <p id="place-coords"></p>
+            </div>
+
+            <div class="sidebar-actions">
+                <button type="button" id="sidebar-checkin-btn" class="btn btn-checkin" style="display:none;">🪙 Ziyarət Et & Coin Al</button>
+                <button type="button" id="sidebar-favorite-btn" class="btn btn-favorite">❤️ Favoritə əlavə et</button>
+                <div class="route-mode-tabs">
+                    <button type="button" class="route-mode-btn active" data-mode="DRIVING">🚗 Avtomobil</button>
+                    <button type="button" class="route-mode-btn" data-mode="WALKING">🚶 Piyada</button>
+                </div>
+                <button type="button" id="sidebar-directions-btn" class="btn btn-primary">🗺️ Yol Tarifi Al</button>
+                <button type="button" id="sidebar-remove-marker-btn" class="btn" style="background:#f1f5f9; color:#334155;">🗑️ Sancağı Sil</button>
+            </div>
+
+            <div id="route-info" style="display:none;">
+                <h4>Marşrut Məlumatı</h4>
+                <p id="driving-info">🚗 Avtomobil: -</p>
+                <p id="walking-info">🚶 Piyada: -</p>
+                <p class="arrival-hint">🏁 Hədəfə çatdıqda +15 Coin qazanacaqsınız!</p>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Cüzdan Modalı -->
+    {% if user.is_authenticated %}
+        <div class="modal-overlay" id="walletOverlay" onclick="closeAllModals()"></div>
+        <div class="modal-card" id="walletModal">
+            <div class="modal-header">
+                <h3>👛 İstifadəçi Cüzdanı</h3>
+                <button type="button" class="modal-close-x" onclick="closeAllModals()">✕</button>
+            </div>
+
+            <div class="wallet-stats-grid">
+                <div class="stat-box highlight">
+                    <div class="stat-label">Cari Balans</div>
+                    <div class="stat-value"><span id="modal-balance">{{ user.wallet.coins }}</span> 🪙</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-label">Ümumi Qazanılan</div>
+                    <div class="stat-value"><span id="modal-total-earned">{{ user.wallet.total_earned }}</span> 🏆</div>
+                </div>
+            </div>
+
+            <div class="wallet-meta-row">
+                <span>👤 İstifadəçi</span>
+                <strong>{{ user.username }}</strong>
+            </div>
+            <div class="wallet-meta-row">
+                <span>📅 Son Giriş Bonusu</span>
+                <strong>{{ user.wallet.last_daily_checkin|default:"Heç vaxt" }}</strong>
+            </div>
+        </div>
+
+        <!-- Mini Profil Modalı -->
+        <div class="modal-overlay" id="profileOverlay" onclick="closeAllModals()"></div>
+        <div class="modal-card" id="profileModal">
+            <div class="modal-header">
+                <h3>👤 Profil Xülasəsi</h3>
+                <button type="button" class="modal-close-x" onclick="closeAllModals()">✕</button>
+            </div>
+
+            <div id="profile-hero-banner" class="profile-hero-banner" {% if user_bg_css %}style="background: {{ user_bg_css }};"{% endif %}>
+                <div class="avatar-wrapper" style="margin:0 auto;">
+                    <img src="{{ user_avatar_url }}" alt="{{ user.username }}" class="user-avatar-img">
+                    {% if user_frame_url %}
+                        <div class="frame-overlay-div" style="background-image: url('{{ user_frame_url }}');"></div>
+                    {% endif %}
+                </div>
+                <div class="profile-hero-username">{{ user.username }}</div>
+                <div id="profile-hero-badge" class="profile-hero-badge" {% if not user_badge_text %}style="display:none;"{% endif %}>{{ user_badge_text }}</div>
+            </div>
+
+            <div class="wallet-stats-grid" style="margin-bottom:14px;">
+                <div class="stat-box highlight">
+                    <div class="stat-label">Cari Balans</div>
+                    <div class="stat-value">{{ user.wallet.coins }} 🪙</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-label">Ümumi Qazanılan</div>
+                    <div class="stat-value">{{ user.wallet.total_earned }} 🏆</div>
+                </div>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:10px;">
+                <a href="{% url 'locations:profile' %}" class="btn btn-primary" style="text-decoration:none;">👤 Profili Tam Görüntülə</a>
+                <a href="{% url 'locations:market' %}" class="btn" style="text-decoration:none; background:#fef3c7; color:#b45309;">🛒 Mağazaya Get (Tema, Arxa Plan, Çərçivə)</a>
+            </div>
+        </div>
+    {% endif %}
+
+    <!-- Liderlik Cədvəli Modalı -->
+    <div class="modal-overlay" id="leaderboardOverlay" onclick="closeAllModals()"></div>
+    <div class="modal-card" id="leaderboardModal">
+        <div class="modal-header">
+            <h3>🏆 Liderlik Cədvəli (Top 10)</h3>
+            <button type="button" class="modal-close-x" onclick="closeAllModals()">✕</button>
+        </div>
+        <div id="leaderboard-list" class="leaderboard-list">
+            <p style="text-align:center; color:#64748b; font-size:13px;">Yüklənir...</p>
+        </div>
+    </div>
+
+    <!-- Turist Şəhər Kəşfi Modalı -->
+    <div class="modal-overlay" id="explorerOverlay" onclick="closeAllModals()"></div>
+    <div class="modal-card explorer-modal" id="explorerModal">
+        <div class="modal-header">
+            <h3>🧭 Şəhəri Kəşf Et & Coin Qazan</h3>
+            <button type="button" class="modal-close-x" onclick="closeAllModals()">✕</button>
+        </div>
+        <div class="explorer-progress-card">
+            <div class="explorer-progress-top">
+                <strong id="explorer-progress-text">0 / 0 məkan kəşf edildi</strong>
+                <span id="explorer-rank-badge" class="explorer-rank-badge">🎒 Yeni Turist</span>
+            </div>
+            <div style="font-size:12px; opacity:0.85;">Tarixi yerləri və restoranları ziyarət edərək coin toplayın!</div>
+            <div class="explorer-bar-track">
+                <div id="explorer-bar-fill" class="explorer-bar-fill" style="width:0%;"></div>
+            </div>
+        </div>
+        <div id="explorer-spots-list" class="explorer-spots-list">
+            <p style="text-align:center; color:#64748b; font-size:13px;">Məkanlar yüklənir...</p>
+        </div>
+    </div>
+
+    <!-- Günlük & Həftəlik Tapşırıqlar Modalı -->
+    {% if user.is_authenticated %}
+        <div class="modal-overlay" id="questsOverlay" onclick="closeAllModals()"></div>
+        <div class="modal-card explorer-modal" id="questsModal">
+            <div class="modal-header">
+                <h3>🎯 Tapşırıqlar & Mükafatlar</h3>
+                <button type="button" class="modal-close-x" onclick="closeAllModals()">✕</button>
+            </div>
+            <div class="quest-tabs">
+                <button type="button" class="quest-tab-btn active" id="tab-daily-btn" onclick="switchQuestTab('daily')">☀️ Günlük</button>
+                <button type="button" class="quest-tab-btn" id="tab-weekly-btn" onclick="switchQuestTab('weekly')">📅 Həftəlik</button>
+            </div>
+            <div id="quests-list" class="quests-list">
+                <p style="text-align:center; color:#64748b; font-size:13px;">Yüklənir...</p>
+            </div>
+        </div>
+    {% endif %}
+
+    <!-- Steam-tərzi Mağaza & Satın Alma Tarixçəsi Modalı -->
+    {% if user.is_authenticated %}
+        <div class="modal-overlay" id="shopOverlay" onclick="closeAllModals()"></div>
+        <div class="modal-card shop-modal" id="shopModal">
+            <div class="modal-header">
+                <h3>🛒 Mağaza & Profil Dizaynı</h3>
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <span class="shop-balance-pill">🪙 <span id="shop-balance">{{ user.wallet.coins }}</span></span>
+                    <button type="button" class="modal-close-x" onclick="closeAllModals()">✕</button>
+                </div>
+            </div>
+            <div class="shop-tabs">
+                <button type="button" class="shop-tab-btn active" data-shop-tab="backgrounds" onclick="switchShopTab('backgrounds')">🌌 Arxa Planlar</button>
+                <button type="button" class="shop-tab-btn" data-shop-tab="themes" onclick="switchShopTab('themes')">🎨 Temalar</button>
+                <button type="button" class="shop-tab-btn" data-shop-tab="badges" onclick="switchShopTab('badges')">🏅 Ünvanlar</button>
+                <button type="button" class="shop-tab-btn" data-shop-tab="frames" onclick="switchShopTab('frames')">🖼️ Çərçivələr</button>
+                <button type="button" class="shop-tab-btn" data-shop-tab="purchases" onclick="switchShopTab('purchases')">🧾 Tarixçə</button>
+            </div>
+            <div id="shop-content">
+                <p style="text-align:center; color:#64748b; font-size:13px;">Mağaza yüklənir...</p>
+            </div>
+        </div>
+    {% endif %}
+
+    <!-- Xəritə -->
+    <div id="map"></div>
+
+    <script>
+        const isUserAuthenticated = {{ user.is_authenticated|yesno:"true,false" }};
+        const currentUsername = "{{ user.username|escapejs }}";
+        const userAvatarUrl = "{{ user_avatar_url|escapejs }}";
+        const userFrameUrl = "{{ user_frame_url|escapejs }}";
+        const defaultAvatarUrl = "{% static 'locations/maps-and-flags.png' %}";
+        let shareLiveLocation = {{ user_share_live_location|yesno:"true,false" }};
+    </script>
+    <script src="{% static 'locations/map.js' %}"></script>
+    <script
+        src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places,geometry,routes,marker&callback=initMap"
+        async
+        defer>
+    </script>
+</body>
+</html>

@@ -1,0 +1,300 @@
+import random
+from django.db import models
+from django.contrib.auth.models import User
+from django.utils import timezone  # Bütün importlar ən yuxarıda olmalıdır
+
+
+def generate_public_id():
+    return f"GQ-{random.randint(100000, 999999)}"
+
+# -----------------------------
+# Place Modeli
+# -----------------------------
+class Place(models.Model):
+    name = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
+    latitude = models.FloatField()
+    longitude = models.FloatField()
+    created_by = models.ForeignKey(User, on_delete=models.CASCADE)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.name
+
+
+# -----------------------------
+# Favorite Place Modeli
+# -----------------------------
+class FavoritePlace(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    name = models.CharField(max_length=200, default="Unknown Place")
+    latitude = models.FloatField(default=0.0)
+    longitude = models.FloatField(default=0.0)
+    description = models.TextField(blank=True)
+    photo_url = models.URLField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
+
+    def __str__(self):
+        return self.name
+
+
+# -----------------------------
+# Search History Modeli
+# -----------------------------
+class SearchHistory(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    query = models.CharField(max_length=200)
+    searched_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.query
+
+
+# -----------------------------
+# Coin Wallet Modeli
+# -----------------------------
+class CoinWallet(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='wallet')
+    coins = models.PositiveIntegerField(default=0)  # Cari balans
+    total_earned = models.PositiveIntegerField(default=0)  # Ümumi qazandığı coin
+    last_daily_checkin = models.DateField(null=True, blank=True)  # Sonuncu dəfə nə vaxt günlük coin alıb
+    last_arrival_reward = models.DateTimeField(null=True, blank=True)  # Sonuncu çatma mükafatı vaxtı
+
+    def __str__(self):
+        return f"{self.user.username} - {self.coins} Coins"
+
+    def add_coins(self, amount):
+        """Coin artırmaq funksiyası"""
+        self.coins += amount
+        self.total_earned += amount
+        self.save()
+
+    def check_and_give_daily_coin(self):
+        """Hər gün ilk dəfə daxil olduqda 5 Coin verir"""
+        today = timezone.now().date()
+        if self.last_daily_checkin != today:
+            self.add_coins(5)  # Gündəlik giriş üçün 5 coin
+            self.last_daily_checkin = today
+            self.save()
+            return True  # Coin verildi
+        return False  # Bu gün artıq coin alıb
+
+
+# -----------------------------
+# Profile Frame Modeli (Yeni)
+# -----------------------------
+class ProfileFrame(models.Model):
+    name = models.CharField(max_length=100, verbose_name="Çərçivə Adı")
+    # Çərçivə şəkli üçün kənarları boş/şəffaf olan dairəvi PNG yüklənməlidir
+    image = models.ImageField(upload_to='profile_frames/', verbose_name="Çərçivə Şəkli (PNG)")
+    price = models.PositiveIntegerField(default=10, verbose_name="Qiyməti (Coin)")
+
+    def __str__(self):
+        return f"{self.name} - {self.price} Coin"
+
+
+# -----------------------------
+# Steam-tərzi Mağaza Məhsulları (Arxa plan, Tema, Ünvan)
+# -----------------------------
+class ShopItem(models.Model):
+    ITEM_TYPE_CHOICES = [
+        ('background', 'Profil Arxa Planı'),
+        ('theme', 'Sayt / Profil Teması'),
+        ('badge', 'Profil Ünvanı'),
+    ]
+
+    code = models.SlugField(max_length=60, unique=True)
+    name = models.CharField(max_length=120, verbose_name="Məhsul Adı")
+    item_type = models.CharField(max_length=20, choices=ITEM_TYPE_CHOICES, verbose_name="Növü")
+    description = models.CharField(max_length=255, blank=True, verbose_name="Təsvir")
+    price = models.PositiveIntegerField(default=25, verbose_name="Qiyməti (Coin)")
+    preview_icon = models.CharField(max_length=16, default="✨")
+    css_value = models.CharField(max_length=255, blank=True, help_text="CSS gradient və ya tema kodu")
+    is_active = models.BooleanField(default=True)
+
+    def __str__(self):
+        return f"[{self.get_item_type_display()}] {self.name} - {self.price} Coin"
+
+
+# -----------------------------
+# Satın Alma Tarixçəsi
+# -----------------------------
+class PurchaseHistory(models.Model):
+    ITEM_TYPE_CHOICES = [
+        ('frame', 'Profil Çərçivəsi'),
+        ('background', 'Profil Arxa Planı'),
+        ('theme', 'Sayt / Profil Teması'),
+        ('badge', 'Profil Ünvanı'),
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='purchases', verbose_name="İstifadəçi")
+    item_type = models.CharField(max_length=20, choices=ITEM_TYPE_CHOICES, verbose_name="Məhsul Növü")
+    item_name = models.CharField(max_length=150, verbose_name="Məhsul Adı")
+    price = models.PositiveIntegerField(verbose_name="Ödənilən Coin")
+    purchased_at = models.DateTimeField(auto_now_add=True, verbose_name="Tarix")
+
+    class Meta:
+        ordering = ['-purchased_at']
+        verbose_name = "Satın Alma Tarixçəsi"
+        verbose_name_plural = "Satın Alma Tarixçələri"
+
+    def __str__(self):
+        return f"{self.user.username} - {self.item_name} ({self.price} Coin)"
+
+
+# -----------------------------
+# User Profile Modeli (Yeni)
+# -----------------------------
+class Profile(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
+    public_id = models.CharField(max_length=16, unique=True, blank=True, verbose_name="Profil ID")
+    nickname = models.CharField(max_length=60, blank=True, verbose_name="Görünən Ad (Nickname)")
+    avatar = models.ImageField(upload_to='avatars/', default='avatars/default.png', blank=True, verbose_name="Profil Şəkli")
+    active_frame = models.ForeignKey(ProfileFrame, on_delete=models.SET_NULL, null=True, blank=True, related_name='active_in_profiles', verbose_name="Hazırda Aktiv Çərçivə")
+    owned_frames = models.ManyToManyField(ProfileFrame, blank=True, related_name='owners', verbose_name="Satın Alınmış Çərçivələr")
+    active_background = models.ForeignKey(ShopItem, on_delete=models.SET_NULL, null=True, blank=True, related_name='active_bg_profiles', verbose_name="Aktiv Arxa Plan")
+    active_theme = models.ForeignKey(ShopItem, on_delete=models.SET_NULL, null=True, blank=True, related_name='active_theme_profiles', verbose_name="Aktiv Tema")
+    active_badge = models.ForeignKey(ShopItem, on_delete=models.SET_NULL, null=True, blank=True, related_name='active_badge_profiles', verbose_name="Aktiv Ünvan (Köhnə)")
+    active_title_key = models.CharField(max_length=60, blank=True, verbose_name="Aktiv Nailiyyət Ünvanı")
+    owned_items = models.ManyToManyField(ShopItem, blank=True, related_name='owners', verbose_name="Satın Alınmış Mağaza Məhsulları")
+    latitude = models.FloatField(null=True, blank=True)
+    longitude = models.FloatField(null=True, blank=True)
+    share_live_location = models.BooleanField(default=False, verbose_name="Canlı Konumu Dostlarla Paylaş")
+
+    def save(self, *args, **kwargs):
+        if not self.public_id:
+            candidate = generate_public_id()
+            while Profile.objects.filter(public_id=candidate).exists():
+                candidate = generate_public_id()
+            self.public_id = candidate
+        if not self.nickname and self.user_id:
+            self.nickname = self.user.username
+        super().save(*args, **kwargs)
+
+    @property
+    def display_name(self):
+        return self.nickname.strip() if self.nickname else self.user.username
+
+    def __str__(self):
+        return f"{self.display_name} ({self.public_id})"
+    
+# -----------------------------
+# Yol uzre coin yigmaq
+# -----------------------------
+
+class Coin(models.Model):
+    CATEGORY_CHOICES = [
+        ('historical', 'Tarixi Məkan'),
+        ('restaurant', 'Restoran & Kafe'),
+        ('landmark', 'Görməli Yer'),
+        ('park', 'Park & Bulvar'),
+        ('coin', 'Ümumi Coin'),
+    ]
+
+    name = models.CharField(max_length=120, verbose_name="Məkan Adı")
+    category = models.CharField(
+        max_length=20,
+        choices=CATEGORY_CHOICES,
+        default='landmark',
+        verbose_name="Kateqoriya",
+    )
+    description = models.TextField(blank=True, verbose_name="Məkan Haqqında")
+    address = models.CharField(max_length=255, blank=True, verbose_name="Ünvan")
+    photo_url = models.URLField(blank=True, verbose_name="Şəkil URL")
+    latitude = models.FloatField()
+    longitude = models.FloatField()
+    amount = models.IntegerField(default=15, verbose_name="Coin Mükafatı")
+    radius_meters = models.PositiveIntegerField(default=45, verbose_name="Yığılma Radiusu (metr)")
+
+    def __str__(self):
+        return f"{self.name} ({self.get_category_display()} · {self.amount} Coin)"
+
+
+class CollectedCoin(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    coin = models.ForeignKey(Coin, on_delete=models.CASCADE)
+    collected_at = models.DateTimeField(auto_now_add=True)
+
+
+class SpotVisit(models.Model):
+    """Hər məkan gün ərzində maksimum 1 dəfə ziyarət olaraq sayılır (anti-hile)."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='spot_visits')
+    coin = models.ForeignKey(Coin, on_delete=models.CASCADE, related_name='visits')
+    visit_date = models.DateField(default=timezone.localdate)
+    visited_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('user', 'coin', 'visit_date')
+        ordering = ['-visited_at']
+        verbose_name = "Məkan Ziyarəti"
+        verbose_name_plural = "Məkan Ziyarətləri"
+
+    def __str__(self):
+        return f"{self.user.username} → {self.coin.name} ({self.visit_date})"
+
+
+# -----------------------------
+# Günlük və Həftəlik Tapşırıqlar
+# -----------------------------
+class Quest(models.Model):
+    PERIOD_CHOICES = [
+        ('daily', 'Günlük'),
+        ('weekly', 'Həftəlik'),
+    ]
+    TYPE_CHOICES = [
+        ('visit_category', 'Müəyyən Kateqoriyanı Ziyarət Et'),
+        ('visit_any', 'İstənilən Məkanları Ziyarət Et'),
+        ('add_favorite', 'Favorit Məkan Əlavə Et'),
+        ('category_trio', '3 Fərqli Kateqoriyanı Kəşf Et'),
+    ]
+
+    code = models.SlugField(max_length=60, unique=True)
+    title = models.CharField(max_length=120, verbose_name="Tapşırıq Adı")
+    description = models.CharField(max_length=255, verbose_name="Təsvir")
+    icon = models.CharField(max_length=10, default="🎯")
+    period = models.CharField(max_length=10, choices=PERIOD_CHOICES, default='daily')
+    quest_type = models.CharField(max_length=20, choices=TYPE_CHOICES, default='visit_category')
+    target_category = models.CharField(max_length=20, blank=True, help_text="park, historical, landmark, restaurant")
+    target_count = models.PositiveIntegerField(default=1)
+    reward_coins = models.PositiveIntegerField(default=15)
+    is_active = models.BooleanField(default=True)
+
+    def __str__(self):
+        return f"[{self.get_period_display()}] {self.title} (+{self.reward_coins} Coin)"
+
+
+class QuestClaim(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='quest_claims')
+    quest = models.ForeignKey(Quest, on_delete=models.CASCADE, related_name='claims')
+    period_key = models.CharField(max_length=20)
+    claimed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('user', 'quest', 'period_key')
+
+    def __str__(self):
+        return f"{self.user.username} - {self.quest.code} ({self.period_key})"
+
+
+# -----------------------------
+# Dostluq Sistemi
+# -----------------------------
+class Friendship(models.Model):
+    STATUS_CHOICES = [
+        ('pending', 'Gözləyir'),
+        ('accepted', 'Dostdur'),
+    ]
+
+    from_user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='sent_friend_requests')
+    to_user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='received_friend_requests')
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default='pending')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('from_user', 'to_user')
+        ordering = ['-created_at']
+        verbose_name = "Dostluq"
+        verbose_name_plural = "Dostluqlar"
+
+    def __str__(self):
+        return f"{self.from_user.username} ↔ {self.to_user.username} ({self.get_status_display()})"

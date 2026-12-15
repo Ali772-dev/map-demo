@@ -1,0 +1,162 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="az">
+<head>
+    <meta charset="UTF-8">
+    <title>Qeydiyyat — GeoQuest</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #2563eb 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        .auth-card {
+            width: 100%;
+            max-width: 420px;
+            background: rgba(255, 255, 255, 0.96);
+            backdrop-filter: blur(12px);
+            padding: 36px 30px;
+            border-radius: 22px;
+            box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+        }
+        .brand {
+            text-align: center;
+            margin-bottom: 22px;
+        }
+        .brand-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 54px;
+            height: 54px;
+            border-radius: 16px;
+            background: linear-gradient(135deg, #2563eb, #10b981);
+            font-size: 26px;
+            margin-bottom: 12px;
+            box-shadow: 0 10px 24px rgba(37, 99, 235, 0.3);
+        }
+        .brand h2 {
+            margin: 0 0 6px;
+            font-size: 22px;
+            font-weight: 800;
+            color: #0f172a;
+        }
+        .brand p {
+            margin: 0;
+            font-size: 13.5px;
+            color: #64748b;
+        }
+        .error-message {
+            background: #fef2f2;
+            color: #dc2626;
+            border: 1px solid #fecaca;
+            padding: 10px 12px;
+            border-radius: 10px;
+            margin-bottom: 16px;
+            font-size: 13.5px;
+            font-weight: 500;
+        }
+        .field {
+            margin-bottom: 14px;
+        }
+        .field label {
+            display: block;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #475569;
+            margin-bottom: 6px;
+        }
+        .field input {
+            width: 100%;
+            padding: 11px 14px;
+            border: 1px solid #cbd5e1;
+            border-radius: 12px;
+            font-size: 14px;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        .field input:focus {
+            border-color: #2563eb;
+            outline: none;
+            box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.14);
+        }
+        .submit-btn {
+            width: 100%;
+            padding: 13px;
+            background: #2563eb;
+            color: #ffffff;
+            border: none;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 700;
+            cursor: pointer;
+            margin-top: 6px;
+            box-shadow: 0 8px 20px rgba(37, 99, 235, 0.28);
+            transition: background 0.2s, transform 0.15s;
+        }
+        .submit-btn:hover { background: #1d4ed8; transform: translateY(-1px); }
+        .auth-footer {
+            margin-top: 20px;
+            text-align: center;
+            font-size: 13.5px;
+            color: #64748b;
+        }
+        .auth-footer a {
+            color: #2563eb;
+            font-weight: 600;
+            text-decoration: none;
+        }
+        .auth-footer a:hover { text-decoration: underline; }
+    </style>
+</head>
+<body>
+    <div class="auth-card">
+        <div class="brand">
+            <div class="brand-badge">🧭</div>
+            <h2>Yeni Hesab Yaradın</h2>
+            <p>Xəritəni kəşf edin, coinlər və çərçivələr qazanın</p>
+        </div>
+
+        {% if messages %}
+            {% for message in messages %}
+                <div class="error-message">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+
+        <form method="POST">
+            {% csrf_token %}
+            <div class="field">
+                <label for="username">İstifadəçi adı</label>
+                <input id="username" type="text" name="username" placeholder="Məs: ali_explorer" required>
+            </div>
+            <div class="field">
+                <label for="surname">Soyad (istəyə bağlı)</label>
+                <input id="surname" type="text" name="surname" placeholder="Soyadınız">
+            </div>
+            <div class="field">
+                <label for="password">Şifrə</label>
+                <input id="password" type="password" name="password" placeholder="••••••••" required>
+            </div>
+            <div class="field">
+                <label for="password2">Şifrəni təsdiqlə</label>
+                <input id="password2" type="password" name="password2" placeholder="••••••••" required>
+            </div>
+            <button type="submit" class="submit-btn">Qeydiyyatdan keç</button>
+        </form>
+
+        <div class="auth-footer">
+            Artıq hesabınız var? <a href="{% url 'locations:login' %}">Daxil olun</a><br>
+            <a href="{% url 'locations:map' %}" style="display:inline-block; margin-top:10px; color:#64748b;">← Xəritəyə qayıt</a>
+        </div>
+    </div>
+</body>
+</html>

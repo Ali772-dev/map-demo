@@ -1,0 +1,24 @@
+# Environment & Secrets (NEVER commit!)
+.env
+touch.env
+
+# Local Databases
+db.sqlite3
+pgdata/
+
+# Python / Django
+__pycache__/
+*.py[cod]
+*$py.class
+*.sqlite3
+*.log
+venv/
+.venv/
+env/
+
+# IDE / OS / Misc
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.vsix

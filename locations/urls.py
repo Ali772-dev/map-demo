@@ -1,0 +1,41 @@
+from django.urls import path
+from . import views
+
+# Xətanı tamamilə həll edən əsas sətir:
+app_name = 'locations'
+
+urlpatterns = [
+    path('map/', views.map_view, name='map'),
+    path('favorites/', views.favorite_places_view, name='favorites'),
+    path('login/', views.login_view, name='login'),
+    path('logout/', views.logout_view, name='logout'),
+    path('register/', views.register_view, name='register'),
+    path('add-favorite/', views.add_favorite_view, name='add_favorite'),
+    path("get_markers/", views.get_markers_view, name="get_markers"),
+    path('remove-favorite/<int:id>/', views.remove_favorite_view, name='remove_favorite'),
+    path("is_favorite/", views.is_favorite_view, name="is_favorite"),
+    path("remove-favorite-by-coords/", views.remove_favorite_by_coords_view, name="remove_favorite_by_coords"),
+    path('get_coins/', views.get_coins, name='get_coins'),
+    path('collect-coin/<int:coin_id>/', views.collect_coin, name='collect_coin'),
+    path('update-location/', views.update_live_location, name='update_location'),
+    
+    # Profil, İstifadəçi Axtarışı, Çərçivə və Steam-tərzi Mağaza URL-ləri
+    path('profile/', views.profile_page_view, name='profile'),
+    path('u/<str:identifier>/', views.public_profile_view, name='public_profile'),
+    path('search-users/', views.search_users_view, name='search_users'),
+    path('market/', views.market_page_view, name='market'),
+    path('update-profile/', views.update_profile, name='update_profile'),
+    path('buy-frame/<int:frame_id>/', views.buy_frame, name='buy_frame'),
+    path('shop/', views.shop_data_view, name='shop_data'),
+    path('shop/buy/<int:item_id>/', views.buy_shop_item_view, name='buy_shop_item'),
+    path('shop/equip/', views.equip_shop_item_view, name='equip_shop_item'),
+
+    # Mükafat, Liderlik, Tapşırıqlar, Dostluq və Canlı Konum
+    path('reward-arrival/', views.reward_arrival_view, name='reward_arrival'),
+    path('leaderboard/', views.leaderboard_view, name='leaderboard'),
+    path('nearby-players/', views.nearby_players_view, name='nearby_players'),
+    path('toggle-live-location/', views.toggle_live_location_view, name='toggle_live_location'),
+    path('friends/action/', views.friend_action_view, name='friend_action'),
+    path('quests/', views.quests_view, name='quests'),
+    path('quests/<int:quest_id>/claim/', views.claim_quest_view, name='claim_quest'),
+]

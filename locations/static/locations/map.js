@@ -1,0 +1,1654 @@
+let map;
+let markers = [];
+let coins = [];
+let playerMarkers = [];
+let collectingCoins = new Set();
+
+let currentMarker = null;
+let userMarker = null;
+let routePolyline = null;
+let activeTravelMode = "DRIVING";
+let activeRouteDestination = null;
+let arrivalRewardClaimed = false;
+let showingNearbyPlayers = false;
+let nearbyRefreshTimer = null;
+let lastLocationSyncTime = 0;
+let suppressNextMapClick = false;
+let activeCategory = "all";
+let activeQuestTab = "daily";
+let cachedQuestsData = { daily: [], weekly: [], claimable_count: 0 };
+let activeShopTab = "backgrounds";
+let cachedShopData = null;
+
+const CATEGORY_META = {
+    historical: { icon: "🏛️", label: "Tarixi Məkan" },
+    restaurant: { icon: "🍽️", label: "Restoran & Kafe" },
+    landmark: { icon: "📸", label: "Görməli Yer" },
+    park: { icon: "🌿", label: "Park & Bulvar" },
+    coin: { icon: "🪙", label: "Coin Nöqtəsi" },
+};
+
+// ================================
+// HELPERS
+// ================================
+function getMarkerLatLng(marker) {
+    if (!marker) return null;
+    const pos = typeof marker.getPosition === "function" ? marker.getPosition() : marker.position;
+    if (!pos) return null;
+    const lat = typeof pos.lat === "function" ? pos.lat() : pos.lat;
+    const lng = typeof pos.lng === "function" ? pos.lng() : pos.lng;
+    if (lat == null || lng == null) return null;
+    return { lat, lng };
+}
+
+function formatDuration(durationValue) {
+    if (!durationValue) return "";
+    let seconds = 0;
+    if (typeof durationValue === "number") {
+        seconds = durationValue;
+    } else if (typeof durationValue === "string") {
+        const match = durationValue.match(/(\d+)/);
+        seconds = match ? parseInt(match[1], 10) : 0;
+    } else if (typeof durationValue === "object" && durationValue.seconds != null) {
+        seconds = durationValue.seconds;
+    }
+    if (!seconds) return "";
+    const mins = Math.max(1, Math.round(seconds / 60));
+    if (mins < 60) return ` (${mins} dəq)`;
+    const hrs = Math.floor(mins / 60);
+    const rem = mins % 60;
+    return ` (${hrs} saat ${rem} dəq)`;
+}
+
+function updateWalletUI(newBalance, totalEarned) {
+    const navCount = document.getElementById("navbar-coin-count");
+    if (navCount && newBalance !== undefined) {
+        navCount.textContent = newBalance;
+    }
+    const modalBalance = document.getElementById("modal-balance");
+    if (modalBalance && newBalance !== undefined) {
+        modalBalance.textContent = newBalance;
+    }
+    const shopBalance = document.getElementById("shop-balance");
+    if (shopBalance && newBalance !== undefined) {
+        shopBalance.textContent = newBalance;
+    }
+    const modalTotal = document.getElementById("modal-total-earned");
+    if (modalTotal && totalEarned !== undefined) {
+        modalTotal.textContent = totalEarned;
+    }
+}
+
+function escapeHtml(str) {
+    return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+}
+
+// ================================
+// MODALS
+// ================================
+window.closeAllModals = function () {
+    document.querySelectorAll(".modal-card, .modal-overlay").forEach(el => {
+        el.style.display = "none";
+    });
+};
+
+window.toggleModal = function (modalId, overlayId) {
+    const modal = document.getElementById(modalId);
+    const overlay = document.getElementById(overlayId);
+    if (!modal || !overlay) return;
+    const isOpen = modal.style.display === "block";
+    closeAllModals();
+    if (!isOpen) {
+        modal.style.display = "block";
+        overlay.style.display = "block";
+    }
+};
+
+document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeAllModals();
+});
+
+window.openLeaderboard = function () {
+    toggleModal("leaderboardModal", "leaderboardOverlay");
+    const listEl = document.getElementById("leaderboard-list");
+    if (!listEl) return;
+    listEl.innerHTML = `<p style="text-align:center; color:#64748b; font-size:13px;">Yüklənir...</p>`;
+
+    fetch("/locations/leaderboard/")
+        .then(res => res.json())
+        .then(data => {
+            const rows = data.leaderboard || [];
+            if (rows.length === 0) {
+                listEl.innerHTML = `<p style="text-align:center; color:#64748b; font-size:13px;">Hələ istifadəçi yoxdur.</p>`;
+                return;
+            }
+            listEl.innerHTML = rows.map(item => {
+                const rankClass = item.rank <= 3 ? `rank-${item.rank}` : "";
+                const avatar = item.avatar_url || defaultAvatarUrl;
+                const frameHtml = item.frame_url
+                    ? `<div class="nav-frame-overlay" style="background-image:url('${escapeHtml(item.frame_url)}');"></div>`
+                    : "";
+                const profileHref = item.public_id ? `/locations/u/${encodeURIComponent(item.public_id)}/` : `/locations/u/${encodeURIComponent(item.username)}/`;
+                return `
+                    <a href="${profileHref}" class="leaderboard-item ${item.is_current_user ? "is-me" : ""}" style="text-decoration:none; color:inherit;">
+                        <div class="lb-rank ${rankClass}">${item.rank}</div>
+                        <div class="lb-avatar-wrap">
+                            <img src="${escapeHtml(avatar)}" alt="${escapeHtml(item.display_name || item.username)}" class="lb-avatar">
+                            ${frameHtml}
+                        </div>
+                        <div class="lb-info">
+                            <div class="lb-username">${escapeHtml(item.display_name || item.username)}${item.is_current_user ? " (Siz)" : ""}</div>
+                            <div class="lb-sub">${item.public_id ? "#" + escapeHtml(item.public_id) + " · " : ""}${item.badge_text ? escapeHtml(item.badge_text) + " · " : ""}Balans: ${item.coins} Coin</div>
+                        </div>
+                        <div class="lb-score">🏆 ${item.total_earned}</div>
+                    </a>
+                `;
+            }).join("");
+        })
+        .catch(() => {
+            listEl.innerHTML = `<p style="text-align:center; color:#dc2626; font-size:13px;">Liderlik cədvəli yüklənmədi.</p>`;
+        });
+};
+
+// ================================
+// GOOGLE MAPS INIT
+// ================================
+window.initMap = async function () {
+    await google.maps.importLibrary("maps");
+    await google.maps.importLibrary("marker");
+    await google.maps.importLibrary("places");
+    await google.maps.importLibrary("geometry");
+    await google.maps.importLibrary("routes");
+
+    let lastFocus = { lat: 40.4093, lng: 49.8671 };
+    const urlParams = new URLSearchParams(window.location.search);
+    const latParam = parseFloat(urlParams.get("lat"));
+    const lngParam = parseFloat(urlParams.get("lng"));
+    const focusFavorite = !isNaN(latParam) && !isNaN(lngParam);
+
+    if (focusFavorite) {
+        lastFocus = { lat: latParam, lng: lngParam };
+    }
+
+    map = new google.maps.Map(document.getElementById("map"), {
+        center: lastFocus,
+        zoom: 15,
+        mapId: "DEMO_MAP_ID",
+        mapTypeControl: false,
+        streetViewControl: false,
+        fullscreenControl: false,
+    });
+
+    map.addListener("click", (e) => {
+        if (suppressNextMapClick) {
+            suppressNextMapClick = false;
+            return;
+        }
+        addMarker({ lat: e.latLng.lat(), lng: e.latLng.lng() }, true);
+    });
+
+    setupSearchBar();
+    setupCategoryChips();
+    setupRouteModeTabs();
+
+    if (focusFavorite) {
+        addMarker(lastFocus, true);
+    }
+
+    loadMarkersFromBackend();
+    loadCoinsFromBackend();
+    trackUserLocation(focusFavorite);
+    refreshQuestBadge();
+
+    const myLocBtn = document.getElementById("my-location-btn");
+    if (myLocBtn) {
+        myLocBtn.onclick = () => {
+            const userPos = getMarkerLatLng(userMarker);
+            if (userPos) {
+                map.panTo(userPos);
+                map.setZoom(16);
+                clearURLParams();
+            } else {
+                showTopNotification("📍 Mövqeyiniz hələ təyin olunmayıb.", "info");
+            }
+        };
+    }
+
+    const liveLocBtn = document.getElementById("toggle-live-loc-btn");
+    if (liveLocBtn) {
+        liveLocBtn.onclick = () => toggleMyLiveLocation(liveLocBtn);
+    }
+
+    const nearbyBtn = document.getElementById("nearby-players-btn");
+    if (nearbyBtn) {
+        nearbyBtn.onclick = () => toggleNearbyPlayers(nearbyBtn);
+    }
+};
+
+// ================================
+// PLACES AUTOCOMPLETE SEARCH
+// ================================
+function setupSearchBar() {
+    const input = document.getElementById("place-search-input");
+    const clearBtn = document.getElementById("search-clear-btn");
+    if (!input) return;
+
+    input.addEventListener("input", () => {
+        if (clearBtn) {
+            clearBtn.style.display = input.value.trim() ? "inline-block" : "none";
+        }
+    });
+
+    if (clearBtn) {
+        clearBtn.addEventListener("click", () => {
+            input.value = "";
+            clearBtn.style.display = "none";
+            input.focus();
+        });
+    }
+
+    if (google.maps.places && google.maps.places.Autocomplete) {
+        const autocomplete = new google.maps.places.Autocomplete(input, {
+            fields: ["geometry", "name", "formatted_address", "place_id"],
+        });
+        autocomplete.bindTo("bounds", map);
+
+        autocomplete.addListener("place_changed", () => {
+            const place = autocomplete.getPlace();
+            if (!place.geometry || !place.geometry.location) {
+                showTopNotification("Məkan tapılmadı, siyahıdan bir nəticə seçin.", "error");
+                return;
+            }
+            const loc = {
+                lat: place.geometry.location.lat(),
+                lng: place.geometry.location.lng(),
+            };
+            map.panTo(loc);
+            map.setZoom(16);
+            addMarker(loc, true);
+        });
+    }
+}
+
+function setupCategoryChips() {
+    document.querySelectorAll(".cat-chip").forEach(chip => {
+        chip.addEventListener("click", () => {
+            document.querySelectorAll(".cat-chip").forEach(c => c.classList.remove("active"));
+            chip.classList.add("active");
+            activeCategory = chip.dataset.category || "all";
+            applyCategoryFilter();
+        });
+    });
+}
+
+function applyCategoryFilter() {
+    coins.forEach(coin => {
+        if (!coin.marker) return;
+        const visible = activeCategory === "all" || coin.category === activeCategory;
+        coin.marker.map = visible ? map : null;
+    });
+}
+
+function getExplorerRank(visitedCount, totalCount) {
+    if (totalCount === 0 || visitedCount === 0) return "🎒 Yeni Turist";
+    const ratio = visitedCount / totalCount;
+    if (ratio >= 0.9) return "👑 Şəhər Bələdçisi";
+    if (ratio >= 0.5) return "🏛️ Tarix Ustası";
+    return "🧭 Şəhər Kəşfiyyatçısı";
+}
+
+window.openExplorer = function () {
+    toggleModal("explorerModal", "explorerOverlay");
+    renderExplorerList();
+};
+
+function renderExplorerList() {
+    const listEl = document.getElementById("explorer-spots-list");
+    const progressText = document.getElementById("explorer-progress-text");
+    const rankBadge = document.getElementById("explorer-rank-badge");
+    const barFill = document.getElementById("explorer-bar-fill");
+    if (!listEl) return;
+
+    const totalCount = coins.length;
+    const visitedCount = coins.filter(c => c.collected).length;
+    const pct = totalCount > 0 ? Math.round((visitedCount / totalCount) * 100) : 0;
+
+    if (progressText) progressText.textContent = `${visitedCount} / ${totalCount} məkan kəşf edildi (${pct}%)`;
+    if (rankBadge) rankBadge.textContent = getExplorerRank(visitedCount, totalCount);
+    if (barFill) barFill.style.width = `${pct}%`;
+
+    const filtered = coins.filter(c => activeCategory === "all" || c.category === activeCategory);
+    if (filtered.length === 0) {
+        listEl.innerHTML = `<p style="text-align:center; color:#64748b; font-size:13px;">Bu kateqoriyada məkan yoxdur.</p>`;
+        return;
+    }
+
+    const userPos = getMarkerLatLng(userMarker);
+    const enriched = filtered.map(spot => {
+        let distMeters = null;
+        if (userPos && google.maps.geometry && google.maps.geometry.spherical) {
+            distMeters = google.maps.geometry.spherical.computeDistanceBetween(
+                new google.maps.LatLng(userPos.lat, userPos.lng),
+                new google.maps.LatLng(spot.lat, spot.lng)
+            );
+        }
+        return { ...spot, distMeters };
+    }).sort((a, b) => {
+        if (a.collected !== b.collected) return a.collected ? 1 : -1;
+        if (a.distMeters != null && b.distMeters != null) return a.distMeters - b.distMeters;
+        return b.amount - a.amount;
+    });
+
+    listEl.innerHTML = enriched.map(spot => {
+        const meta = CATEGORY_META[spot.category] || CATEGORY_META.landmark;
+        const distBadge = spot.distMeters != null
+            ? (spot.distMeters < 1000 ? ` · ${Math.round(spot.distMeters)} m` : ` · ${(spot.distMeters / 1000).toFixed(1)} km`)
+            : "";
+        const rewardHtml = spot.collected
+            ? `<span class="spot-pill visited">✅ Ziyarət edildi</span>`
+            : `<span class="spot-pill reward">🪙 +${spot.amount} Coin</span>`;
+        return `
+            <div class="explorer-spot-card">
+                <div class="explorer-spot-top">
+                    <div>
+                        <div class="explorer-spot-title">${meta.icon} ${escapeHtml(spot.name)}</div>
+                        <div style="font-size:11.5px; color:#64748b; margin-top:2px;">${escapeHtml(spot.category_label || meta.label)}${distBadge}</div>
+                    </div>
+                    ${rewardHtml}
+                </div>
+                ${spot.description ? `<p class="explorer-spot-desc">${escapeHtml(spot.description)}</p>` : ""}
+                <div class="explorer-spot-actions">
+                    <button type="button" class="explorer-mini-btn focus" onclick="focusTouristSpot(${spot.id})">📍 Xəritədə Bax</button>
+                    <button type="button" class="explorer-mini-btn route" onclick="routeToTouristSpot(${spot.id})">🗺️ Yol Tarifi</button>
+                </div>
+            </div>
+        `;
+    }).join("");
+}
+
+window.focusTouristSpot = function (spotId) {
+    const spot = coins.find(c => c.id === spotId);
+    if (!spot) return;
+    closeAllModals();
+    map.panTo({ lat: spot.lat, lng: spot.lng });
+    map.setZoom(16);
+    openSpotSidebar(spot);
+};
+
+window.routeToTouristSpot = function (spotId) {
+    const spot = coins.find(c => c.id === spotId);
+    if (!spot) return;
+    closeAllModals();
+    map.panTo({ lat: spot.lat, lng: spot.lng });
+    openSpotSidebar(spot);
+    const userPos = getMarkerLatLng(userMarker);
+    if (!userPos) {
+        showTopNotification("📍 Yol tarifi üçün mövqeyiniz təyin olunmalıdır!", "error");
+        return;
+    }
+    showRoute(userPos, { lat: spot.lat, lng: spot.lng });
+};
+
+function setupRouteModeTabs() {
+    document.querySelectorAll(".route-mode-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+            document.querySelectorAll(".route-mode-btn").forEach(b => b.classList.remove("active"));
+            btn.classList.add("active");
+            activeTravelMode = btn.dataset.mode || "DRIVING";
+
+            const userPos = getMarkerLatLng(userMarker);
+            if (activeRouteDestination && userPos) {
+                showRoute(userPos, activeRouteDestination);
+            }
+        });
+    });
+}
+
+// ================================
+// MARKERS & SIDEBAR
+// ================================
+function removeMarker(marker) {
+    if (!marker) return;
+    marker.map = null;
+    markers = markers.filter(m => m !== marker);
+    if (currentMarker === marker) {
+        currentMarker = null;
+    }
+}
+
+function addMarker(location, clearOld = false) {
+    if (clearOld) {
+        markers.forEach(m => { m.map = null; });
+        markers = [];
+    }
+
+    const marker = new google.maps.marker.AdvancedMarkerElement({
+        position: location,
+        map: map,
+        title: "Yüklənir...",
+        gmpClickable: true,
+    });
+
+    markers.push(marker);
+    updateSidebar(marker);
+
+    marker.addListener("gmp-click", (e) => {
+        if (e && e.domEvent && typeof e.domEvent.stopPropagation === "function") {
+            e.domEvent.stopPropagation();
+        }
+        suppressNextMapClick = true;
+        setTimeout(() => { suppressNextMapClick = false; }, 100);
+        removeMarker(marker);
+        hideSidebar();
+    });
+}
+
+function updateSidebar(marker) {
+    currentMarker = marker;
+    const sidebar = document.getElementById("sidebar");
+    sidebar.style.display = "block";
+
+    const photosDiv = document.getElementById("place-photos");
+    const badgesDiv = document.getElementById("spot-badges");
+    const descEl = document.getElementById("spot-description");
+    const checkinBtn = document.getElementById("sidebar-checkin-btn");
+    const removeMarkerBtn = document.getElementById("sidebar-remove-marker-btn");
+    const nameEl = document.getElementById("place-name");
+    const addressEl = document.getElementById("place-address");
+    const phoneEl = document.getElementById("place-phone");
+    const coordsEl = document.getElementById("place-coords");
+    const directionsBtn = document.getElementById("sidebar-directions-btn");
+    const routeInfoDiv = document.getElementById("route-info");
+
+    photosDiv.innerHTML = "";
+    if (badgesDiv) { badgesDiv.style.display = "none"; badgesDiv.innerHTML = ""; }
+    if (descEl) { descEl.style.display = "none"; descEl.textContent = ""; }
+    if (checkinBtn) { checkinBtn.style.display = "none"; }
+    if (removeMarkerBtn) { removeMarkerBtn.style.display = "inline-flex"; }
+    nameEl.textContent = "Yüklənir...";
+    addressEl.textContent = "";
+    phoneEl.textContent = "";
+    coordsEl.textContent = "";
+    routeInfoDiv.style.display = "none";
+
+    const pos = getMarkerLatLng(marker);
+    if (!pos) return;
+
+    const geocoder = new google.maps.Geocoder();
+    geocoder.geocode({ location: pos }, async (results, status) => {
+        if (status === "OK" && results[0]) {
+            addressEl.textContent = results[0].formatted_address;
+            coordsEl.textContent = `${pos.lat.toFixed(6)}, ${pos.lng.toFixed(6)}`;
+
+            try {
+                const { Place } = await google.maps.importLibrary("places");
+                const placeReq = new Place({ id: results[0].place_id });
+                await placeReq.fetchFields({
+                    fields: ["displayName", "formattedAddress", "photos", "internationalPhoneNumber"],
+                });
+
+                nameEl.textContent = placeReq.displayName || "Ad tapılmadı";
+                marker.title = placeReq.displayName || "Ad tapılmadı";
+
+                if (placeReq.photos && placeReq.photos.length > 0) {
+                    const uri = placeReq.photos[0].getURI({ maxHeight: 360 });
+                    photosDiv.innerHTML = `<img src="${escapeHtml(uri)}" alt="${escapeHtml(marker.title)}" />`;
+                }
+                if (placeReq.internationalPhoneNumber) {
+                    phoneEl.textContent = "📞 " + placeReq.internationalPhoneNumber;
+                }
+            } catch (err) {
+                console.error(err);
+                nameEl.textContent = results[0].formatted_address.split(",")[0] || "Seçilmiş Məkan";
+                marker.title = nameEl.textContent;
+            }
+
+            checkIfFavorite(marker);
+        } else {
+            nameEl.textContent = "Ünvan tapılmadı";
+            coordsEl.textContent = `${pos.lat.toFixed(6)}, ${pos.lng.toFixed(6)}`;
+            checkIfFavorite(marker);
+        }
+    });
+
+    if (removeMarkerBtn) {
+        removeMarkerBtn.onclick = () => {
+            removeMarker(marker);
+            hideSidebar();
+        };
+    }
+
+    directionsBtn.onclick = () => {
+        const userPos = getMarkerLatLng(userMarker);
+        const targetPos = getMarkerLatLng(marker);
+        if (!userPos) {
+            showTopNotification("📍 Sənin mövqeyin hələ tapılmadı!", "error");
+            return;
+        }
+        showRoute(userPos, targetPos);
+        setURLParams(targetPos);
+    };
+}
+
+// ================================
+// FAVORITES
+// ================================
+function checkIfFavorite(marker) {
+    const sidebarFavBtn = document.getElementById("sidebar-favorite-btn");
+    if (typeof isUserAuthenticated !== "undefined" && !isUserAuthenticated) {
+        sidebarFavBtn.textContent = "❤️ Favoritə əlavə et";
+        sidebarFavBtn.onclick = () => {
+            showTopNotification("Favoritə əlavə etmək üçün daxil olun.", "info");
+            window.location.href = "/login/";
+        };
+        return;
+    }
+
+    const pos = getMarkerLatLng(marker);
+    if (!pos) return;
+
+    fetch(`/locations/is_favorite/?lat=${pos.lat}&lng=${pos.lng}`)
+        .then(res => {
+            if (!res.ok) throw new Error("Favorite check failed");
+            return res.json();
+        })
+        .then(data => {
+            if (data.is_favorite) {
+                sidebarFavBtn.textContent = "❌ Favoritdən sil";
+                sidebarFavBtn.onclick = () => removeFavoriteByCoords(marker);
+            } else {
+                sidebarFavBtn.textContent = "❤️ Favoritə əlavə et";
+                sidebarFavBtn.onclick = () => addToFavorites(marker);
+            }
+        })
+        .catch(err => console.error(err));
+}
+
+function addToFavorites(marker) {
+    const pos = getMarkerLatLng(marker);
+    if (!pos) return;
+
+    const name = marker.title || "Unknown Place";
+    const address = document.getElementById("place-address")?.textContent || "";
+    const photoImg = document.querySelector("#place-photos img");
+    const photoUrl = photoImg ? photoImg.src : "";
+
+    const formData = new FormData();
+    formData.append("name", name);
+    formData.append("latitude", pos.lat);
+    formData.append("longitude", pos.lng);
+    formData.append("description", address);
+    formData.append("photo_url", photoUrl);
+
+    fetch("/locations/add-favorite/", {
+        method: "POST",
+        headers: { "X-CSRFToken": getCookie("csrftoken") },
+        body: formData,
+    })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === "ok") {
+                showTopNotification("❤️ Favoritlərə əlavə olundu!");
+                checkIfFavorite(marker);
+                refreshQuestBadge();
+            } else {
+                showTopNotification("Xəta baş verdi!", "error");
+            }
+        })
+        .catch(() => showTopNotification("Xəta baş verdi!", "error"));
+}
+
+function removeFavoriteByCoords(marker) {
+    const pos = getMarkerLatLng(marker);
+    if (!pos) return;
+
+    const formData = new FormData();
+    formData.append("lat", pos.lat);
+    formData.append("lng", pos.lng);
+
+    fetch("/locations/remove-favorite-by-coords/", {
+        method: "POST",
+        headers: { "X-CSRFToken": getCookie("csrftoken") },
+        body: formData,
+    })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === "ok") {
+                showTopNotification("Favoritdən silindi.", "info");
+                checkIfFavorite(marker);
+                clearURLParams();
+                const userPos = getMarkerLatLng(userMarker);
+                if (userPos) map.panTo(userPos);
+            } else {
+                showTopNotification("Xəta baş verdi!", "error");
+            }
+        })
+        .catch(() => showTopNotification("Xəta baş verdi!", "error"));
+}
+
+window.hideSidebar = function () {
+    document.getElementById("sidebar").style.display = "none";
+    if (currentMarker) {
+        removeMarker(currentMarker);
+    }
+    cancelRoute();
+    clearURLParams();
+};
+
+function loadMarkersFromBackend() {
+    if (typeof isUserAuthenticated !== "undefined" && !isUserAuthenticated) return;
+
+    fetch("/locations/get_markers/")
+        .then(res => {
+            if (!res.ok) throw new Error("Failed to load markers");
+            return res.json();
+        })
+        .then(data => {
+            data.forEach(m => addMarker({ lat: m.lat, lng: m.lng }, false));
+        })
+        .catch(err => console.error(err));
+}
+
+// ================================
+// USER MARKER (AVATAR + FRAME) & GEOLOCATION
+// ================================
+function createUserMarkerElement() {
+    const container = document.createElement("div");
+    container.className = "map-user-marker";
+
+    const pulse = document.createElement("div");
+    pulse.className = "map-user-pulse";
+    container.appendChild(pulse);
+
+    const img = document.createElement("img");
+    img.className = "map-user-avatar";
+    img.src = (typeof userAvatarUrl !== "undefined" && userAvatarUrl) ? userAvatarUrl : defaultAvatarUrl;
+    img.alt = currentUsername || "Siz";
+    container.appendChild(img);
+
+    if (typeof userFrameUrl !== "undefined" && userFrameUrl) {
+        const frame = document.createElement("div");
+        frame.className = "map-user-frame";
+        frame.style.backgroundImage = `url('${userFrameUrl}')`;
+        container.appendChild(frame);
+    }
+
+    return container;
+}
+
+function trackUserLocation(skipCenter = false) {
+    if (!navigator.geolocation) return;
+
+    navigator.geolocation.watchPosition(
+        (position) => {
+            const pos = {
+                lat: position.coords.latitude,
+                lng: position.coords.longitude,
+            };
+
+            // 1. Turistik Məkan / Coin yoxlaması (avtomatik giriş mükafatı — eyni gün 1 dəfə)
+            coins.forEach(coin => {
+                if (!coin || coin.visited_today || !coin.marker) return;
+                const coinPos = { lat: coin.lat, lng: coin.lng };
+
+                const distance = google.maps.geometry.spherical.computeDistanceBetween(
+                    new google.maps.LatLng(pos.lat, pos.lng),
+                    new google.maps.LatLng(coinPos.lat, coinPos.lng)
+                );
+
+                const triggerRadius = Math.max(coin.radius_meters || 45, 35);
+                if (distance <= triggerRadius && !collectingCoins.has(coin.id)) {
+                    collectingCoins.add(coin.id);
+                    collectCoin(coin, pos);
+                }
+            });
+
+            // 2. Aktiv marşrut hədəfinə çatma yoxlaması (+15 Coin)
+            if (activeRouteDestination && !arrivalRewardClaimed && isUserAuthenticated) {
+                const destDist = google.maps.geometry.spherical.computeDistanceBetween(
+                    new google.maps.LatLng(pos.lat, pos.lng),
+                    new google.maps.LatLng(activeRouteDestination.lat, activeRouteDestination.lng)
+                );
+                if (destDist <= 50) {
+                    arrivalRewardClaimed = true;
+                    claimArrivalReward(pos, activeRouteDestination);
+                }
+            }
+
+            // 3. Canlı konumu backend-ə sinxronlaşdır (yalnız paylaşım AÇIQ olduqda, 15 sn-də bir)
+            if (isUserAuthenticated && typeof shareLiveLocation !== "undefined" && shareLiveLocation && Date.now() - lastLocationSyncTime > 15000) {
+                lastLocationSyncTime = Date.now();
+                syncLiveLocation(pos);
+            }
+
+            // 4. İstifadəçi markerini yarat və ya hamar hərəkət etdir
+            if (!userMarker) {
+                userMarker = new google.maps.marker.AdvancedMarkerElement({
+                    position: pos,
+                    map: map,
+                    title: "Sənin mövqeyin",
+                    content: createUserMarkerElement(),
+                });
+
+                if (!skipCenter) {
+                    map.setCenter(pos);
+                }
+            } else {
+                smoothMoveMarker(userMarker, pos);
+            }
+        },
+        (error) => console.error("Geolocation error:", error),
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }
+    );
+}
+
+function syncLiveLocation(pos) {
+    const formData = new FormData();
+    formData.append("lat", pos.lat);
+    formData.append("lng", pos.lng);
+    fetch("/locations/update-location/", {
+        method: "POST",
+        headers: { "X-CSRFToken": getCookie("csrftoken") },
+        body: formData,
+    }).catch(() => {});
+}
+
+function claimArrivalReward(userPos, destPos) {
+    fetch("/locations/reward-arrival/", {
+        method: "POST",
+        headers: {
+            "X-CSRFToken": getCookie("csrftoken"),
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+            user_lat: userPos.lat,
+            user_lng: userPos.lng,
+            dest_lat: destPos.lat,
+            dest_lng: destPos.lng,
+        }),
+    })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === "success") {
+                showTopNotification(data.message);
+                updateWalletUI(data.new_balance, data.total_earned);
+            } else if (data.message) {
+                showTopNotification(data.message, "info");
+            }
+        })
+        .catch(() => {});
+}
+
+// ================================
+// LIVE LOCATION TOGGLE & FRIENDS ON MAP
+// ================================
+function toggleMyLiveLocation(btn) {
+    fetch("/locations/toggle-live-location/", {
+        method: "POST",
+        headers: {
+            "X-CSRFToken": getCookie("csrftoken"),
+            "Content-Type": "application/json",
+        },
+    })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === "ok") {
+                shareLiveLocation = Boolean(data.enabled);
+                btn.classList.toggle("active", shareLiveLocation);
+                btn.title = shareLiveLocation
+                    ? "Canlı konumunuz AÇIQDIR (Qapatmaq üçün klikləyin)"
+                    : "Canlı konumunuz QAPALIDIR (Dostlarla paylaşmaq üçün klikləyin)";
+                showTopNotification(data.message, shareLiveLocation ? "success" : "info");
+                if (shareLiveLocation) {
+                    const userPos = getMarkerLatLng(userMarker);
+                    if (userPos) {
+                        lastLocationSyncTime = Date.now();
+                        syncLiveLocation(userPos);
+                    }
+                }
+            }
+        })
+        .catch(() => showTopNotification("Xəta baş verdi!", "error"));
+}
+
+function fetchAndRenderFriends(silent = false) {
+    fetch("/locations/nearby-players/")
+        .then(res => res.json())
+        .then(data => {
+            clearPlayerMarkers();
+            const players = data.players || [];
+            if (players.length === 0) {
+                if (!silent) {
+                    showTopNotification("Hazırda canlı konumu açıq olan dostunuz yoxdur.", "info");
+                }
+                return;
+            }
+            players.forEach(p => {
+                const wrapper = document.createElement("div");
+                wrapper.className = "map-player-marker";
+                wrapper.style.cursor = "pointer";
+
+                const avatarWrap = document.createElement("div");
+                avatarWrap.className = "map-user-marker";
+                const img = document.createElement("img");
+                img.className = "map-user-avatar";
+                img.style.borderColor = "#10b981";
+                img.src = p.avatar_url || defaultAvatarUrl;
+                img.alt = p.display_name || p.username;
+                avatarWrap.appendChild(img);
+
+                if (p.frame_url) {
+                    const frame = document.createElement("div");
+                    frame.className = "map-user-frame";
+                    frame.style.backgroundImage = `url('${p.frame_url}')`;
+                    avatarWrap.appendChild(frame);
+                }
+
+                const tag = document.createElement("span");
+                tag.className = "map-player-tag";
+                tag.textContent = p.display_name || p.username;
+
+                wrapper.appendChild(avatarWrap);
+                wrapper.appendChild(tag);
+
+                const pm = new google.maps.marker.AdvancedMarkerElement({
+                    position: { lat: p.lat, lng: p.lng },
+                    map: map,
+                    title: p.display_name || p.username,
+                    content: wrapper,
+                    gmpClickable: true,
+                });
+                pm.addListener("gmp-click", (e) => {
+                    if (e && e.domEvent && typeof e.domEvent.stopPropagation === "function") {
+                        e.domEvent.stopPropagation();
+                    }
+                    suppressNextMapClick = true;
+                    setTimeout(() => { suppressNextMapClick = false; }, 100);
+                    if (p.profile_url) {
+                        window.location.href = p.profile_url;
+                    }
+                });
+                playerMarkers.push(pm);
+            });
+            if (!silent) {
+                showTopNotification(`👥 Canlı konumu açıq ${players.length} dostunuz xəritədə göstərildi.`);
+            }
+        })
+        .catch(() => {
+            if (!silent) showTopNotification("Dostlar yüklənmədi.", "error");
+        });
+}
+
+function toggleNearbyPlayers(btn) {
+    showingNearbyPlayers = !showingNearbyPlayers;
+    btn.classList.toggle("active", showingNearbyPlayers);
+
+    if (nearbyRefreshTimer) {
+        clearInterval(nearbyRefreshTimer);
+        nearbyRefreshTimer = null;
+    }
+
+    if (!showingNearbyPlayers) {
+        clearPlayerMarkers();
+        showTopNotification("Dostlar xəritədən gizlədildi.", "info");
+        return;
+    }
+
+    fetchAndRenderFriends(false);
+    nearbyRefreshTimer = setInterval(() => fetchAndRenderFriends(true), 15000);
+}
+
+function clearPlayerMarkers() {
+    playerMarkers.forEach(m => { m.map = null; });
+    playerMarkers = [];
+}
+
+// ================================
+// ROUTES (DRIVING + WALKING)
+// ================================
+async function computeSingleRoute(startPos, endPos, travelMode) {
+    try {
+        const { Route } = await google.maps.importLibrary("routes");
+        const route = new Route({
+            origin: startPos,
+            destination: endPos,
+            travelMode: travelMode,
+        });
+        const result = await route.computeRoutes();
+        if (result && result.routes && result.routes.length > 0) {
+            const first = result.routes[0];
+            const leg = first.legs && first.legs[0];
+            return {
+                path: first.path,
+                distanceMeters: leg ? leg.distanceMeters : null,
+                duration: leg ? leg.duration : null,
+            };
+        }
+    } catch (err) {
+        console.warn(`Route API (${travelMode}) fallback:`, err);
+    }
+
+    // Fallback: DirectionsService
+    return new Promise((resolve) => {
+        const service = new google.maps.DirectionsService();
+        service.route(
+            {
+                origin: startPos,
+                destination: endPos,
+                travelMode: google.maps.TravelMode[travelMode],
+            },
+            (res, status) => {
+                if (status === "OK" && res.routes && res.routes[0]) {
+                    const r = res.routes[0];
+                    const leg = r.legs[0];
+                    resolve({
+                        path: r.overview_path,
+                        distanceMeters: leg.distance ? leg.distance.value : null,
+                        duration: leg.duration ? leg.duration.value : null,
+                    });
+                } else {
+                    resolve(null);
+                }
+            }
+        );
+    });
+}
+
+async function showRoute(startPos, endPos) {
+    const routeInfoDiv = document.getElementById("route-info");
+    const drivingInfo = document.getElementById("driving-info");
+    const walkingInfo = document.getElementById("walking-info");
+
+    routeInfoDiv.style.display = "block";
+    drivingInfo.textContent = "🚗 Avtomobil: hesablanır...";
+    walkingInfo.textContent = "🚶 Piyada: hesablanır...";
+
+    activeRouteDestination = endPos;
+    arrivalRewardClaimed = false;
+
+    const [drivingRoute, walkingRoute] = await Promise.all([
+        computeSingleRoute(startPos, endPos, "DRIVING"),
+        computeSingleRoute(startPos, endPos, "WALKING"),
+    ]);
+
+    if (drivingRoute && drivingRoute.distanceMeters != null) {
+        drivingInfo.textContent = `🚗 Avtomobil: ${(drivingRoute.distanceMeters / 1000).toFixed(2)} km${formatDuration(drivingRoute.duration)}`;
+    } else {
+        drivingInfo.textContent = "🚗 Avtomobil: marşrut tapılmadı";
+    }
+
+    if (walkingRoute && walkingRoute.distanceMeters != null) {
+        walkingInfo.textContent = `🚶 Piyada: ${(walkingRoute.distanceMeters / 1000).toFixed(2)} km${formatDuration(walkingRoute.duration)}`;
+    } else {
+        walkingInfo.textContent = "🚶 Piyada: marşrut tapılmadı";
+    }
+
+    const chosen = activeTravelMode === "WALKING" ? (walkingRoute || drivingRoute) : (drivingRoute || walkingRoute);
+    if (routePolyline) {
+        routePolyline.setMap(null);
+    }
+    if (chosen && chosen.path) {
+        routePolyline = new google.maps.Polyline({
+            path: chosen.path,
+            geodesic: true,
+            strokeColor: activeTravelMode === "WALKING" ? "#10b981" : "#2563eb",
+            strokeOpacity: 0.95,
+            strokeWeight: 5,
+        });
+        routePolyline.setMap(map);
+    }
+
+    addCancelRouteButton();
+}
+
+function cancelRoute() {
+    if (routePolyline) {
+        routePolyline.setMap(null);
+        routePolyline = null;
+    }
+    activeRouteDestination = null;
+    arrivalRewardClaimed = false;
+    const routeInfo = document.getElementById("route-info");
+    if (routeInfo) routeInfo.style.display = "none";
+    removeCancelRouteButton();
+}
+
+function addCancelRouteButton() {
+    if (!document.getElementById("cancel-route-btn")) {
+        const btn = document.createElement("button");
+        btn.id = "cancel-route-btn";
+        btn.type = "button";
+        btn.className = "btn btn-danger";
+        btn.style.marginTop = "10px";
+        btn.textContent = "✕ Yol Tarifini Ləğv Et";
+        btn.onclick = cancelRoute;
+        document.getElementById("sidebar-content").appendChild(btn);
+    }
+}
+
+function removeCancelRouteButton() {
+    const btn = document.getElementById("cancel-route-btn");
+    if (btn) btn.remove();
+}
+
+// ================================
+// TOURIST SPOTS & COINS
+// ================================
+function loadCoinsFromBackend() {
+    fetch("/locations/get_coins/")
+        .then(res => res.json())
+        .then(data => {
+            coins.forEach(c => { if (c.marker) c.marker.map = null; });
+            coins = [];
+            data.forEach(c => addCoinMarker(c));
+            applyCategoryFilter();
+        })
+        .catch(err => console.error(err));
+}
+
+function createSpotMarkerElement(spot) {
+    const meta = CATEGORY_META[spot.category] || CATEGORY_META.landmark;
+    const el = document.createElement("div");
+    el.className = `spot-marker cat-${spot.category || "landmark"}${spot.collected ? " is-collected" : ""}`;
+    el.innerHTML = spot.collected
+        ? `<span>${meta.icon}</span><span>✅</span>`
+        : `<span>${meta.icon}</span><span>+${spot.amount} 🪙</span>`;
+    el.title = `${spot.name} (+${spot.amount} Coin)`;
+    return el;
+}
+
+function addCoinMarker(coinData) {
+    const spot = {
+        ...coinData,
+        marker: null,
+    };
+
+    const marker = new google.maps.marker.AdvancedMarkerElement({
+        position: { lat: coinData.lat, lng: coinData.lng },
+        map: map,
+        title: coinData.name || "Turistik Məkan",
+        content: createSpotMarkerElement(spot),
+        gmpClickable: true,
+    });
+
+    spot.marker = marker;
+    coins.push(spot);
+
+    marker.addListener("gmp-click", (e) => {
+        if (e && e.domEvent && typeof e.domEvent.stopPropagation === "function") {
+            e.domEvent.stopPropagation();
+        }
+        suppressNextMapClick = true;
+        setTimeout(() => { suppressNextMapClick = false; }, 100);
+        openSpotSidebar(spot);
+    });
+}
+
+function openSpotSidebar(spot) {
+    currentMarker = null;
+    const sidebar = document.getElementById("sidebar");
+    sidebar.style.display = "block";
+
+    const meta = CATEGORY_META[spot.category] || CATEGORY_META.landmark;
+    const photosDiv = document.getElementById("place-photos");
+    const badgesDiv = document.getElementById("spot-badges");
+    const descEl = document.getElementById("spot-description");
+    const checkinBtn = document.getElementById("sidebar-checkin-btn");
+    const removeMarkerBtn = document.getElementById("sidebar-remove-marker-btn");
+    const nameEl = document.getElementById("place-name");
+    const addressEl = document.getElementById("place-address");
+    const phoneEl = document.getElementById("place-phone");
+    const coordsEl = document.getElementById("place-coords");
+    const directionsBtn = document.getElementById("sidebar-directions-btn");
+    const routeInfoDiv = document.getElementById("route-info");
+
+    routeInfoDiv.style.display = "none";
+    photosDiv.innerHTML = spot.photo_url
+        ? `<img src="${escapeHtml(spot.photo_url)}" alt="${escapeHtml(spot.name)}" />`
+        : "";
+
+    if (badgesDiv) {
+        badgesDiv.style.display = "flex";
+        badgesDiv.innerHTML = `
+            <span class="spot-pill">${meta.icon} ${escapeHtml(spot.category_label || meta.label)}</span>
+            ${spot.collected
+                ? `<span class="spot-pill visited">✅ Ziyarət edildi</span>`
+                : `<span class="spot-pill reward">🪙 +${spot.amount} Coin Mükafat</span>`
+            }
+        `;
+    }
+
+    nameEl.textContent = spot.name;
+    if (descEl) {
+        if (spot.description) {
+            descEl.style.display = "block";
+            descEl.textContent = spot.description;
+        } else {
+            descEl.style.display = "none";
+        }
+    }
+    addressEl.textContent = spot.address ? `📍 ${spot.address}` : "";
+    phoneEl.textContent = `🎯 Yığılma radiusu: ${spot.radius_meters || 45} metr`;
+    coordsEl.textContent = `${spot.lat.toFixed(6)}, ${spot.lng.toFixed(6)}`;
+
+    if (removeMarkerBtn) {
+        removeMarkerBtn.style.display = "none";
+    }
+
+    if (checkinBtn) {
+        checkinBtn.style.display = "inline-flex";
+        if (spot.visited_today) {
+            checkinBtn.disabled = true;
+            checkinBtn.textContent = "✅ Bu gün ziyarət edildi (Sabah yenidən!)";
+            checkinBtn.onclick = null;
+        } else {
+            checkinBtn.disabled = false;
+            checkinBtn.textContent = spot.collected
+                ? "🧭 Gündəlik Ziyarət (+5 Coin & Ünvan Sayı)"
+                : `🪙 Ziyarət Et & +${spot.amount} Coin Al`;
+            checkinBtn.onclick = () => {
+                if (!isUserAuthenticated) {
+                    showTopNotification("Coin qazanmaq üçün daxil olun!", "info");
+                    window.location.href = "/login/";
+                    return;
+                }
+                const userPos = getMarkerLatLng(userMarker);
+                if (!userPos) {
+                    showTopNotification("📍 Ziyarəti təsdiqləmək üçün GPS konumunuz aktiv olmalıdır.", "error");
+                    return;
+                }
+                collectCoin(spot, userPos, true);
+            };
+        }
+    }
+
+    const fakeMarker = {
+        title: spot.name,
+        position: { lat: spot.lat, lng: spot.lng },
+    };
+    checkIfFavorite(fakeMarker);
+
+    directionsBtn.onclick = () => {
+        const userPos = getMarkerLatLng(userMarker);
+        if (!userPos) {
+            showTopNotification("📍 Sənin mövqeyin hələ tapılmadı!", "error");
+            return;
+        }
+        showRoute(userPos, { lat: spot.lat, lng: spot.lng });
+        setURLParams({ lat: spot.lat, lng: spot.lng });
+    };
+}
+
+function collectCoin(spot, userPos = null, manualAttempt = false) {
+    if (typeof isUserAuthenticated !== "undefined" && !isUserAuthenticated) {
+        collectingCoins.delete(spot.id);
+        return;
+    }
+
+    fetch(`/locations/collect-coin/${spot.id}/`, {
+        method: "POST",
+        headers: {
+            "X-CSRFToken": getCookie("csrftoken"),
+            "Content-Type": "application/json",
+        },
+        body: userPos ? JSON.stringify({ lat: userPos.lat, lng: userPos.lng }) : null,
+    })
+        .then(async response => {
+            const data = await response.json().catch(() => null);
+            if (!response.ok) {
+                collectingCoins.delete(spot.id);
+                if (manualAttempt && data && data.message) {
+                    showTopNotification(data.message, "error");
+                }
+                return null;
+            }
+            return data;
+        })
+        .then(data => {
+            if (!data || data.status !== "ok") return;
+            spot.collected = true;
+            spot.visited_today = true;
+            if (spot.marker) {
+                spot.marker.content = createSpotMarkerElement(spot);
+            }
+            if (data.message) showTopNotification(data.message);
+            updateWalletUI(data.new_balance, data.total_earned);
+            refreshQuestBadge();
+            const sidebar = document.getElementById("sidebar");
+            if (sidebar && sidebar.style.display === "block" && document.getElementById("place-name")?.textContent === spot.name) {
+                openSpotSidebar(spot);
+            }
+        })
+        .catch(() => {
+            collectingCoins.delete(spot.id);
+        });
+}
+
+// ================================
+// TOAST NOTIFICATION & UTILS
+// ================================
+function showTopNotification(message, type = "success") {
+    const oldMsg = document.querySelector(".dynamic-django-message");
+    if (oldMsg) oldMsg.remove();
+
+    const borderColors = {
+        success: "#10b981",
+        info: "#3b82f6",
+        error: "#ef4444",
+    };
+
+    const msgDiv = document.createElement("div");
+    msgDiv.className = "dynamic-django-message";
+    msgDiv.innerText = message;
+
+    Object.assign(msgDiv.style, {
+        position: "fixed",
+        top: "74px",
+        left: "50%",
+        transform: "translateX(-50%)",
+        zIndex: "2600",
+        width: "90%",
+        maxWidth: "420px",
+        background: "rgba(15, 23, 42, 0.94)",
+        color: "#ffffff",
+        padding: "12px 18px",
+        borderRadius: "12px",
+        borderLeft: `4px solid ${borderColors[type] || borderColors.success}`,
+        boxShadow: "0 14px 35px rgba(15, 23, 42, 0.28)",
+        textAlign: "center",
+        fontWeight: "600",
+        fontSize: "14px",
+        fontFamily: "Inter, -apple-system, sans-serif",
+        transition: "opacity 0.35s ease",
+    });
+
+    document.body.appendChild(msgDiv);
+
+    setTimeout(() => {
+        msgDiv.style.opacity = "0";
+        setTimeout(() => msgDiv.remove(), 350);
+    }, 3200);
+}
+
+function setURLParams(position) {
+    if (!position) return;
+    const url = new URL(window.location);
+    url.searchParams.set("lat", position.lat);
+    url.searchParams.set("lng", position.lng);
+    window.history.replaceState({}, "", url);
+}
+
+function clearURLParams() {
+    const url = new URL(window.location);
+    url.searchParams.delete("lat");
+    url.searchParams.delete("lng");
+    window.history.replaceState({}, "", url);
+}
+
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== "") {
+        document.cookie.split(";").forEach(cookie => {
+            cookie = cookie.trim();
+            if (cookie.startsWith(name + "=")) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+            }
+        });
+    }
+    return cookieValue;
+}
+
+function smoothMoveMarker(marker, targetPos) {
+    const startPos = getMarkerLatLng(marker);
+    if (!startPos) {
+        if (typeof marker.setPosition === "function") {
+            marker.setPosition(targetPos);
+        } else {
+            marker.position = targetPos;
+        }
+        return;
+    }
+
+    const startTime = performance.now();
+    const duration = 250;
+
+    function animate(currentTime) {
+        const progress = Math.min((currentTime - startTime) / duration, 1);
+        const ease = progress === 1 ? 1 : 1 - Math.pow(2, -10 * progress);
+
+        const currentLat = startPos.lat + (targetPos.lat - startPos.lat) * ease;
+        const currentLng = startPos.lng + (targetPos.lng - startPos.lng) * ease;
+
+        if (typeof marker.setPosition === "function") {
+            marker.setPosition(new google.maps.LatLng(currentLat, currentLng));
+        } else {
+            marker.position = { lat: currentLat, lng: currentLng };
+        }
+
+        if (progress < 1) {
+            requestAnimationFrame(animate);
+        }
+    }
+
+    requestAnimationFrame(animate);
+}
+
+// ================================
+// DAILY & WEEKLY QUESTS
+// ================================
+function updateQuestBadgeUI(count) {
+    const dot = document.getElementById("quests-badge-dot");
+    if (!dot) return;
+    if (count > 0) {
+        dot.textContent = count;
+        dot.style.display = "inline-flex";
+    } else {
+        dot.style.display = "none";
+    }
+}
+
+function refreshQuestBadge() {
+    if (typeof isUserAuthenticated === "undefined" || !isUserAuthenticated) return;
+    fetch("/locations/quests/")
+        .then(res => (res.ok ? res.json() : null))
+        .then(data => {
+            if (!data) return;
+            cachedQuestsData = data;
+            updateQuestBadgeUI(data.claimable_count || 0);
+        })
+        .catch(() => {});
+}
+
+window.openQuests = function () {
+    toggleModal("questsModal", "questsOverlay");
+    const listEl = document.getElementById("quests-list");
+    if (listEl) {
+        listEl.innerHTML = `<p style="text-align:center; color:#64748b; font-size:13px;">Yüklənir...</p>`;
+    }
+    fetch("/locations/quests/")
+        .then(res => res.json())
+        .then(data => {
+            cachedQuestsData = data;
+            updateQuestBadgeUI(data.claimable_count || 0);
+            renderQuests();
+        })
+        .catch(() => {
+            if (listEl) {
+                listEl.innerHTML = `<p style="text-align:center; color:#dc2626; font-size:13px;">Tapşırıqlar yüklənmədi.</p>`;
+            }
+        });
+};
+
+window.switchQuestTab = function (period) {
+    activeQuestTab = period;
+    document.getElementById("tab-daily-btn")?.classList.toggle("active", period === "daily");
+    document.getElementById("tab-weekly-btn")?.classList.toggle("active", period === "weekly");
+    renderQuests();
+};
+
+function renderQuests() {
+    const listEl = document.getElementById("quests-list");
+    if (!listEl) return;
+
+    const items = cachedQuestsData[activeQuestTab] || [];
+    if (items.length === 0) {
+        listEl.innerHTML = `<p style="text-align:center; color:#64748b; font-size:13px;">Bu bölmədə aktiv tapşırıq yoxdur.</p>`;
+        return;
+    }
+
+    listEl.innerHTML = items.map(q => {
+        const pct = Math.min(100, Math.round((q.progress / q.target_count) * 100));
+        const ready = q.completed && !q.claimed;
+        const cardClass = ready ? "is-ready" : (q.claimed ? "is-claimed" : "");
+
+        let actionHtml = "";
+        if (ready) {
+            actionHtml = `<button type="button" class="btn-claim-quest" onclick="claimQuest(${q.id})">🎁 Ödülü Al (+${q.reward_coins} 🪙)</button>`;
+        } else if (q.claimed) {
+            actionHtml = `<span class="quest-claimed-pill">✅ Mükafat Alındı</span>`;
+        }
+
+        return `
+            <div class="quest-card ${cardClass}">
+                <div class="quest-top">
+                    <div class="quest-title">${escapeHtml(q.icon)} ${escapeHtml(q.title)}</div>
+                    <span class="spot-pill reward">🪙 +${q.reward_coins}</span>
+                </div>
+                <div class="quest-desc">${escapeHtml(q.description)}</div>
+                <div class="quest-progress-row">
+                    <div class="quest-bar-track">
+                        <div class="quest-bar-fill" style="width:${pct}%;"></div>
+                    </div>
+                    <div class="quest-count-text">${q.progress} / ${q.target_count}</div>
+                </div>
+                ${actionHtml}
+            </div>
+        `;
+    }).join("");
+}
+
+window.claimQuest = function (questId) {
+    fetch(`/locations/quests/${questId}/claim/`, {
+        method: "POST",
+        headers: { "X-CSRFToken": getCookie("csrftoken") },
+    })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === "ok") {
+                showTopNotification(data.message);
+                updateWalletUI(data.new_balance, data.total_earned);
+                openQuests();
+            } else if (data.message) {
+                showTopNotification(data.message, "error");
+            }
+        })
+        .catch(() => showTopNotification("Xəta baş verdi!", "error"));
+};
+
+// ================================
+// STEAM-STYLE MARKET & PURCHASE HISTORY
+// ================================
+const THEME_SWATCHES = {
+    midnight: "linear-gradient(135deg, #0f172a, #4f46e5)",
+    emerald: "linear-gradient(135deg, #065f46, #10b981)",
+    royal: "linear-gradient(135deg, #78350f, #f59e0b)",
+    rose: "linear-gradient(135deg, #881337, #f43f5e)",
+};
+
+window.openShop = function (tabName = null) {
+    if (tabName) activeShopTab = tabName;
+    toggleModal("shopModal", "shopOverlay");
+    const contentEl = document.getElementById("shop-content");
+    if (contentEl) {
+        contentEl.innerHTML = `<p style="text-align:center; color:#64748b; font-size:13px;">Mağaza yüklənir...</p>`;
+    }
+    fetch("/locations/shop/")
+        .then(res => res.json())
+        .then(data => {
+            cachedShopData = data;
+            updateWalletUI(data.coins);
+            switchShopTab(activeShopTab);
+        })
+        .catch(() => {
+            if (contentEl) {
+                contentEl.innerHTML = `<p style="text-align:center; color:#dc2626; font-size:13px;">Mağaza yüklənmədi.</p>`;
+            }
+        });
+};
+
+window.switchShopTab = function (tabName) {
+    activeShopTab = tabName;
+    document.querySelectorAll(".shop-tab-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.shopTab === tabName);
+    });
+    renderShopContent();
+};
+
+function renderShopContent() {
+    const contentEl = document.getElementById("shop-content");
+    if (!contentEl || !cachedShopData) return;
+
+    if (activeShopTab === "purchases") {
+        const purchases = cachedShopData.purchases || [];
+        if (purchases.length === 0) {
+            contentEl.innerHTML = `<p style="text-align:center; color:#64748b; font-size:13px; padding:24px 0;">Hələ heç bir alış-veriş etməmisiniz.</p>`;
+            return;
+        }
+        contentEl.innerHTML = `
+            <div class="purchase-history-list">
+                ${purchases.map(p => `
+                    <div class="purchase-row">
+                        <div>
+                            <div style="font-weight:700;">${escapeHtml(p.item_name)}</div>
+                            <div style="font-size:11.5px; color:#64748b;">${escapeHtml(p.item_type)} · ${escapeHtml(p.purchased_at)}</div>
+                        </div>
+                        <span class="spot-pill reward">-🪙 ${p.price}</span>
+                    </div>
+                `).join("")}
+            </div>
+        `;
+        return;
+    }
+
+    if (activeShopTab === "frames") {
+        const frames = cachedShopData.frames || [];
+        if (frames.length === 0) {
+            contentEl.innerHTML = `<p style="text-align:center; color:#64748b; font-size:13px; padding:24px 0;">Admin paneldən çərçivə əlavə edildikdə burada görünəcək.</p>`;
+            return;
+        }
+        contentEl.innerHTML = `
+            <div class="shop-grid">
+                ${frames.map(f => {
+                    let btnHtml = "";
+                    if (f.active) {
+                        btnHtml = `<button type="button" class="shop-action-btn unequip" onclick="equipShopItem('frame', null)">✅ Aktiv (Çıxar)</button>`;
+                    } else if (f.owned) {
+                        btnHtml = `<button type="button" class="shop-action-btn equip" onclick="equipShopItem('frame', ${f.id})">✨ Tətbiq Et</button>`;
+                    } else {
+                        btnHtml = `
+                            <form action="/locations/buy-frame/${f.id}/" method="POST" style="margin:0;">
+                                <input type="hidden" name="csrfmiddlewaretoken" value="${escapeHtml(getCookie('csrftoken') || '')}">
+                                <button type="submit" class="shop-action-btn buy">🪙 Satın Al</button>
+                            </form>
+                        `;
+                    }
+                    return `
+                        <div class="shop-item-card ${f.active ? "is-active-item" : ""}">
+                            <div class="shop-swatch" style="background:#e2e8f0;">
+                                ${f.image_url ? `<img src="${escapeHtml(f.image_url)}" alt="${escapeHtml(f.name)}" style="width:54px; height:54px; border-radius:50%; object-fit:cover;">` : "🖼️"}
+                            </div>
+                            <div class="shop-item-title">${escapeHtml(f.name)}</div>
+                            <div class="shop-item-footer">
+                                <span class="shop-frame-price">🪙 ${f.price}</span>
+                                ${btnHtml}
+                            </div>
+                        </div>
+                    `;
+                }).join("")}
+            </div>
+        `;
+        return;
+    }
+
+    const items = cachedShopData[activeShopTab] || [];
+    if (items.length === 0) {
+        contentEl.innerHTML = `<p style="text-align:center; color:#64748b; font-size:13px;">Bu bölmədə məhsul yoxdur.</p>`;
+        return;
+    }
+
+    contentEl.innerHTML = `
+        <div class="shop-grid">
+            ${items.map(it => {
+                let swatchBg = it.css_value || "linear-gradient(135deg, #2563eb, #10b981)";
+                if (it.item_type === "theme") {
+                    swatchBg = THEME_SWATCHES[it.css_value] || swatchBg;
+                } else if (it.item_type === "badge") {
+                    swatchBg = `linear-gradient(135deg, ${it.css_value || '#2563eb'}, #0f172a)`;
+                }
+
+                let btnHtml = "";
+                if (it.active) {
+                    btnHtml = `<button type="button" class="shop-action-btn unequip" onclick="equipShopItem('${it.item_type}', null)">✅ Aktiv (Çıxar)</button>`;
+                } else if (it.owned) {
+                    btnHtml = `<button type="button" class="shop-action-btn equip" onclick="equipShopItem('${it.item_type}', ${it.id})">✨ Tətbiq Et</button>`;
+                } else {
+                    btnHtml = `<button type="button" class="shop-action-btn buy" onclick="buyShopItem(${it.id})">🪙 Satın Al</button>`;
+                }
+
+                return `
+                    <div class="shop-item-card ${it.active ? "is-active-item" : ""}">
+                        <div class="shop-swatch" style="background:${escapeHtml(swatchBg)};">${escapeHtml(it.preview_icon)}</div>
+                        <div class="shop-item-title">${escapeHtml(it.name)}</div>
+                        <div class="shop-item-desc">${escapeHtml(it.description)}</div>
+                        <div class="shop-item-footer">
+                            <span class="shop-frame-price">🪙 ${it.price}</span>
+                            ${btnHtml}
+                        </div>
+                    </div>
+                `;
+            }).join("")}
+        </div>
+    `;
+}
+
+window.buyShopItem = function (itemId) {
+    fetch(`/locations/shop/buy/${itemId}/`, {
+        method: "POST",
+        headers: { "X-CSRFToken": getCookie("csrftoken") },
+    })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === "ok") {
+                showTopNotification(data.message);
+                updateWalletUI(data.new_balance, data.total_earned);
+                openShop(activeShopTab);
+            } else if (data.message) {
+                showTopNotification(data.message, "error");
+            }
+        })
+        .catch(() => showTopNotification("Xəta baş verdi!", "error"));
+};
+
+window.equipShopItem = function (itemType, itemId) {
+    fetch("/locations/shop/equip/", {
+        method: "POST",
+        headers: {
+            "X-CSRFToken": getCookie("csrftoken"),
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ item_type: itemType, item_id: itemId }),
+    })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === "ok") {
+                showTopNotification(data.message);
+                if (itemType === "theme") {
+                    document.body.setAttribute("data-theme", data.value || "default");
+                } else if (itemType === "background") {
+                    const banner = document.getElementById("profile-hero-banner");
+                    if (banner) {
+                        banner.style.background = data.value || "linear-gradient(135deg, #1e293b 0%, #334155 100%)";
+                    }
+                } else if (itemType === "badge") {
+                    const badgeEl = document.getElementById("profile-hero-badge");
+                    if (badgeEl) {
+                        if (data.value) {
+                            badgeEl.textContent = data.value;
+                            badgeEl.style.display = "inline-block";
+                        } else {
+                            badgeEl.style.display = "none";
+                        }
+                    }
+                }
+                openShop(activeShopTab);
+            } else if (data.message) {
+                showTopNotification(data.message, "error");
+            }
+        })
+        .catch(() => showTopNotification("Xəta baş verdi!", "error"));
+};

@@ -1,0 +1,2316 @@
+import json
+import math
+from datetime import timedelta
+from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.models import User
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.conf import settings
+from django.db import transaction
+from django.db.models import Q
+from django.http import JsonResponse
+from django.utils import timezone
+from .models import (
+    FavoritePlace,
+    Place,
+    CoinWallet,
+    Profile,
+    ProfileFrame,
+    ShopItem,
+    PurchaseHistory,
+    Coin,
+    CollectedCoin,
+    SpotVisit,
+    Quest,
+    QuestClaim,
+    Friendship,
+)
+
+COORD_TOLERANCE = 1e-5
+
+ACHIEVEMENT_TRACKS = [
+    {
+        "key": "historical",
+        "name": "Tarix Aşiqi",
+        "icon": "🏛️",
+        "category": "historical",
+        "description": "Tarixi məkanlara səyahət et (eyni məkan gündə 1 dəfə sayılır)",
+        "levels": [(1, 100), (2, 500), (3, 1000)],
+    },
+    {
+        "key": "park",
+        "name": "Təbiət Səyyahı",
+        "icon": "🌿",
+        "category": "park",
+        "description": "Park və bulvar bölgələrini gəz",
+        "levels": [(1, 50), (2, 200), (3, 500)],
+    },
+    {
+        "key": "restaurant",
+        "name": "Gurme Kəşfiyyatçı",
+        "icon": "🍽️",
+        "category": "restaurant",
+        "description": "Müxtəlif restoran və kafeləri ziyarət et",
+        "levels": [(1, 25), (2, 100), (3, 300)],
+    },
+    {
+        "key": "landmark",
+        "name": "Şəhər Bələdçisi",
+        "icon": "📸",
+        "category": "landmark",
+        "description": "Görməli yerləri kəşf et",
+        "levels": [(1, 50), (2, 250), (3, 500)],
+    },
+    {
+        "key": "total",
+        "name": "Böyük Səyyah",
+        "icon": "🧭",
+        "category": None,
+        "description": "Bütün kateqoriyalar üzrə ümumi ziyarət sayı",
+        "levels": [(1, 100), (2, 500), (3, 1000)],
+    },
+]
+
+_TRACK_BY_KEY = {t["key"]: t for t in ACHIEVEMENT_TRACKS}
+
+
+def _format_title_key(title_key):
+    if not title_key or ":" not in title_key:
+        return ""
+    key, lvl = title_key.split(":", 1)
+    track = _TRACK_BY_KEY.get(key)
+    if not track:
+        return ""
+    return f"{track['icon']} {track['name']} (Lvl {lvl})"
+
+
+def _compute_user_titles(user):
+    """İstifadəçinin gündəlik (anti-hile) ziyarətlərinə əsasən ünvan səviyyələrini hesablayır."""
+    visits_qs = SpotVisit.objects.filter(user=user)
+    total_visits = visits_qs.count()
+    cat_counts = {}
+    for cat_key in ("historical", "park", "restaurant", "landmark"):
+        cat_counts[cat_key] = visits_qs.filter(coin__category=cat_key).count()
+
+    results = []
+    for track in ACHIEVEMENT_TRACKS:
+        count = total_visits if track["category"] is None else cat_counts.get(track["category"], 0)
+        unlocked_level = 0
+        next_target = track["levels"][0][1]
+        for lvl, req in track["levels"]:
+            if count >= req:
+                unlocked_level = lvl
+            else:
+                next_target = req
+                break
+        else:
+            next_target = track["levels"][-1][1]
+
+        pct = min(100, int((count / next_target) * 100)) if next_target > 0 else 100
+        title_key = f"{track['key']}:{unlocked_level}" if unlocked_level > 0 else ""
+        label = _format_title_key(title_key) if title_key else f"{track['icon']} {track['name']}"
+        results.append({
+            "key": track["key"],
+            "name": track["name"],
+            "icon": track["icon"],
+            "description": track["description"],
+            "count": count,
+            "unlocked_level": unlocked_level,
+            "next_target": next_target,
+            "pct": pct,
+            "title_key": title_key,
+            "label": label,
+            "levels": track["levels"],
+        })
+    return results
+
+
+def _haversine_meters(lat1, lng1, lat2, lng2):
+    """İki koordinat arasındakı məsafəni metrlə hesablayır."""
+    r = 6371000
+    phi1 = math.radians(lat1)
+    phi2 = math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlambda = math.radians(lng2 - lng1)
+    a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
+    return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+
+# -----------------------------
+# Register
+# -----------------------------
+def register_view(request):
+    if request.method == 'POST':
+        username = request.POST.get('username', '').strip()
+        surname = request.POST.get('surname', '').strip()
+        password = request.POST.get('password', '')
+        password2 = request.POST.get('password2', '')
+
+        if not username or not password:
+            messages.error(request, "İstifadəçi adı və şifrə tələb olunur!")
+            return redirect('locations:register')
+
+        if password != password2:
+            messages.error(request, "Şifrələr eyni deyil!")
+            return redirect('locations:register')
+
+        if User.objects.filter(username=username).exists():
+            messages.error(request, "Bu istifadəçi adı artıq mövcuddur!")
+            return redirect('locations:register')
+
+        user = User.objects.create_user(username=username, password=password)
+        user.first_name = username
+        user.last_name = surname
+        user.save()
+
+        CoinWallet.objects.get_or_create(user=user)
+        Profile.objects.get_or_create(user=user)
+
+        login(request, user)
+        return redirect('locations:map')
+
+    return render(request, 'locations/register.html')
+
+
+# -----------------------------
+# Login
+# -----------------------------
+def login_view(request):
+    if request.method == 'POST':
+        username = request.POST.get('username', '').strip()
+        password = request.POST.get('password', '')
+        user = authenticate(request, username=username, password=password)
+        if user:
+            login(request, user)
+            return redirect('locations:map')
+        messages.error(request, "İstifadəçi adı və ya şifrə yanlışdır!")
+        return redirect('locations:login')
+
+    return render(request, 'locations/login.html')
+
+
+# -----------------------------
+# Logout
+# -----------------------------
+def logout_view(request):
+    logout(request)
+    return redirect('locations:map')
+
+
+# -----------------------------
+# Map view
+# -----------------------------
+def map_view(request):
+    lat = request.GET.get('lat')
+    lng = request.GET.get('lng')
+
+    user_avatar_url = ""
+    user_frame_url = ""
+    user_bg_css = ""
+    user_theme_code = "default"
+    user_badge_text = ""
+    user_share_live_location = False
+
+    if request.user.is_authenticated:
+        wallet, _ = CoinWallet.objects.get_or_create(user=request.user)
+        profile, _ = Profile.objects.select_related(
+            'active_frame', 'active_background', 'active_theme', 'active_badge'
+        ).get_or_create(user=request.user)
+
+        if wallet.check_and_give_daily_coin():
+            messages.success(request, "🎉 Günün ilk girişi! Balansınıza 5 Coin əlavə olundu.")
+
+        if profile.avatar:
+            user_avatar_url = profile.avatar.url
+        if profile.active_frame and profile.active_frame.image:
+            user_frame_url = profile.active_frame.image.url
+        if profile.active_background:
+            user_bg_css = profile.active_background.css_value
+        if profile.active_theme:
+            user_theme_code = profile.active_theme.css_value or "default"
+        if profile.active_title_key:
+            user_badge_text = _format_title_key(profile.active_title_key)
+        user_share_live_location = bool(profile.share_live_location)
+
+    context = {
+        'google_maps_api_key': settings.GOOGLE_MAPS_API_KEY,
+        'focus_lat': lat,
+        'focus_lng': lng,
+        'all_frames': ProfileFrame.objects.all(),
+        'user_avatar_url': user_avatar_url,
+        'user_frame_url': user_frame_url,
+        'user_bg_css': user_bg_css,
+        'user_theme_code': user_theme_code,
+        'user_badge_text': user_badge_text,
+        'user_share_live_location': user_share_live_location,
+    }
+
+    return render(request, 'locations/map.html', context)
+
+
+# -----------------------------
+# Profil Şəkli və Çərçivə Yeniləmə
+# -----------------------------
+@login_required
+def update_profile(request):
+    profile, created = Profile.objects.get_or_create(user=request.user)
+    
+    if request.method == 'POST':
+        if 'avatar' in request.FILES:
+            profile.avatar = request.FILES['avatar']
+            profile.save()
+            messages.success(request, "Profil şəkliniz uğurla yeniləndi!")
+
+        elif 'nickname' in request.POST:
+            new_nick = request.POST.get('nickname', '').strip()[:60]
+            if new_nick:
+                profile.nickname = new_nick
+                profile.save()
+                messages.success(request, f"Görünən adınız '{new_nick}' olaraq yeniləndi!")
+            else:
+                messages.error(request, "Görünən ad boş ola bilməz.")
+
+        elif 'set_frame' in request.POST:
+            frame_id = request.POST.get('frame_id')
+            if frame_id == "none":
+                profile.active_frame = None
+                profile.save()
+                messages.success(request, "Aktiv çərçivə çıxarıldı.")
+            else:
+                frame = get_object_or_404(ProfileFrame, id=frame_id)
+                if frame in profile.owned_frames.all():
+                    profile.active_frame = frame
+                    profile.save()
+                    messages.success(request, f"'{frame.name}' çərçivəsi profilinizə tətbiq edildi!")
+                else:
+                    messages.error(request, "Bu çərçivəni aktiv etmək üçün əvvəlcə satın almalısınız.")
+
+    next_url = request.POST.get('next') or request.META.get('HTTP_REFERER')
+    if next_url and next_url.startswith('/'):
+        return redirect(next_url)
+    return redirect('locations:map')
+
+
+# -----------------------------
+# Coin ilə Çərçivə Satın Alma (AJAX + Form dəstəkli)
+# -----------------------------
+@login_required
+def buy_frame(request, frame_id):
+    is_ajax = (
+        request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+        or 'application/json' in request.headers.get('Accept', '')
+    )
+    if request.method != 'POST':
+        if is_ajax:
+            return JsonResponse({"status": "error", "message": "POST tələb olunur."}, status=400)
+        return redirect('locations:market')
+
+    frame = get_object_or_404(ProfileFrame, id=frame_id)
+    with transaction.atomic():
+        profile, _ = Profile.objects.select_for_update().get_or_create(user=request.user)
+        wallet, _ = CoinWallet.objects.select_for_update().get_or_create(user=request.user)
+
+        if frame in profile.owned_frames.all():
+            msg = "Siz artıq bu çərçivəyə sahibsiniz."
+            if is_ajax:
+                return JsonResponse({"status": "error", "message": msg}, status=400)
+            messages.info(request, msg)
+        elif request.user.is_superuser or wallet.coins >= frame.price:
+            if not request.user.is_superuser:
+                wallet.coins -= frame.price
+                wallet.save()
+            profile.owned_frames.add(frame)
+            PurchaseHistory.objects.create(
+                user=request.user,
+                item_type='frame',
+                item_name=frame.name,
+                price=frame.price,
+            )
+            msg = f"🖼️ '{frame.name}' çərçivəsi {frame.price} coinə satın alındı!"
+            if is_ajax:
+                return JsonResponse({
+                    "status": "ok",
+                    "new_balance": wallet.coins,
+                    "total_earned": wallet.total_earned,
+                    "message": msg,
+                })
+            messages.success(request, msg)
+        else:
+            msg = f"Kifayət qədər coininiz yoxdur! ({frame.price} Coin lazımdır)"
+            if is_ajax:
+                return JsonResponse({"status": "error", "message": msg}, status=400)
+            messages.error(request, msg)
+
+    return redirect('locations:market')
+
+
+# -----------------------------
+# Backend: Markerlər
+# -----------------------------
+@login_required
+def get_markers_view(request):
+    markers = Place.objects.filter(created_by=request.user)
+    data = [{"lat": p.latitude, "lng": p.longitude, "name": p.name} for p in markers]
+    return JsonResponse(data, safe=False)
+
+
+# -----------------------------
+# Favoritləri gör
+# -----------------------------
+@login_required
+def favorite_places_view(request):
+    favorites = FavoritePlace.objects.filter(user=request.user)
+    return render(request, "locations/favorites.html", {"favorites": favorites})
+
+
+# -----------------------------
+# Favorit əlavə et (Coin kodu silindi)
+# -----------------------------
+@login_required
+def add_favorite_view(request):
+    if request.method == "POST":
+        name = request.POST.get("name", "Unknown Place").strip() or "Unknown Place"
+        description = request.POST.get("description", "").strip()
+        photo_url = request.POST.get("photo_url", "").strip()
+        try:
+            latitude = float(request.POST.get("latitude"))
+            longitude = float(request.POST.get("longitude"))
+        except (TypeError, ValueError):
+            return JsonResponse({"status": "error", "message": "Yanlış koordinat"}, status=400)
+
+        exists = FavoritePlace.objects.filter(
+            user=request.user,
+            latitude__range=(latitude - COORD_TOLERANCE, latitude + COORD_TOLERANCE),
+            longitude__range=(longitude - COORD_TOLERANCE, longitude + COORD_TOLERANCE),
+        ).exists()
+
+        if not exists:
+            FavoritePlace.objects.create(
+                user=request.user,
+                name=name,
+                latitude=latitude,
+                longitude=longitude,
+                description=description,
+                photo_url=photo_url,
+            )
+
+        return JsonResponse({"status": "ok"})
+
+    return JsonResponse({"status": "error"}, status=400)
+
+
+# -----------------------------
+# Liderlik Cədvəli (Top 10 - Admin/Staff istisna olmaqla)
+# -----------------------------
+def leaderboard_view(request):
+    wallets = (
+        CoinWallet.objects
+        .select_related('user', 'user__profile', 'user__profile__active_frame', 'user__profile__active_badge')
+        .filter(user__is_superuser=False, user__is_staff=False)
+        .order_by('-total_earned', '-coins')[:10]
+    )
+    data = []
+    for idx, wallet in enumerate(wallets, start=1):
+        profile = getattr(wallet.user, 'profile', None)
+        avatar_url = profile.avatar.url if (profile and profile.avatar) else ""
+        frame_url = (
+            profile.active_frame.image.url
+            if (profile and profile.active_frame and profile.active_frame.image)
+            else ""
+        )
+        badge_text = _format_title_key(profile.active_title_key) if profile else ""
+        data.append({
+            "rank": idx,
+            "username": wallet.user.username,
+            "display_name": profile.display_name if profile else wallet.user.username,
+            "public_id": profile.public_id if profile else "",
+            "coins": wallet.coins,
+            "total_earned": wallet.total_earned,
+            "avatar_url": avatar_url,
+            "frame_url": frame_url,
+            "badge_text": badge_text,
+            "is_current_user": request.user.is_authenticated and wallet.user_id == request.user.id,
+        })
+    return JsonResponse({"leaderboard": data})
+
+
+def _get_friend_ids(user):
+    relations = Friendship.objects.filter(
+        Q(from_user=user) | Q(to_user=user),
+        status='accepted',
+    ).values_list('from_user_id', 'to_user_id')
+    friend_ids = set()
+    for f_id, t_id in relations:
+        friend_ids.add(t_id if f_id == user.id else f_id)
+    return friend_ids
+
+
+# -----------------------------
+# Xəritədə Canlı Konumu Açıq Olan Dostlar
+# -----------------------------
+@login_required
+def nearby_players_view(request):
+    friend_ids = _get_friend_ids(request.user)
+    if not friend_ids:
+        return JsonResponse({"players": []})
+
+    profiles = (
+        Profile.objects
+        .select_related('user', 'active_frame')
+        .filter(
+            user_id__in=friend_ids,
+            share_live_location=True,
+            latitude__isnull=False,
+            longitude__isnull=False,
+        )
+    )
+    players = []
+    for p in profiles:
+        players.append({
+            "username": p.user.username,
+            "display_name": p.display_name,
+            "public_id": p.public_id,
+            "profile_url": f"/locations/u/{p.public_id}/",
+            "lat": float(p.latitude),
+            "lng": float(p.longitude),
+            "avatar_url": p.avatar.url if p.avatar else "",
+            "frame_url": p.active_frame.image.url if (p.active_frame and p.active_frame.image) else "",
+        })
+    return JsonResponse({"players": players})
+
+
+# -----------------------------
+# Dostluq Əməliyyatları (Göndər / Qəbul Et / Rədd Et / Ləğv Et / Çıxar)
+# -----------------------------
+@login_required
+def friend_action_view(request):
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+    except (ValueError, json.JSONDecodeError):
+        return JsonResponse({"status": "error", "message": "Yanlış sorğu"}, status=400)
+
+    action = payload.get("action")
+    target_user_id = payload.get("target_user_id")
+    if not target_user_id:
+        return JsonResponse({"status": "error", "message": "İstifadəçi seçilməyib"}, status=400)
+
+    target_user = get_object_or_404(User, id=target_user_id)
+    if target_user.id == request.user.id:
+        return JsonResponse({"status": "error", "message": "Özünüzə dostluq istəyi göndərə bilməzsiniz."}, status=400)
+
+    existing = Friendship.objects.filter(
+        Q(from_user=request.user, to_user=target_user)
+        | Q(from_user=target_user, to_user=request.user)
+    ).first()
+
+    if action == "send":
+        if existing:
+            if existing.status == "accepted":
+                return JsonResponse({"status": "ok", "message": "Artıq dostsunuz."})
+            if existing.from_user_id == target_user.id:
+                existing.status = "accepted"
+                existing.save(update_fields=["status"])
+                return JsonResponse({"status": "ok", "message": f"🤝 {target_user.username} ilə dost oldunuz!"})
+            return JsonResponse({"status": "ok", "message": "Dostluq istəyi artıq göndərilib."})
+
+        Friendship.objects.create(from_user=request.user, to_user=target_user, status="pending")
+        return JsonResponse({"status": "ok", "message": f"📨 {target_user.username} istifadəçisinə dostluq istəyi göndərildi!"})
+
+    if action == "accept":
+        if existing and existing.to_user_id == request.user.id and existing.status == "pending":
+            existing.status = "accepted"
+            existing.save(update_fields=["status"])
+            return JsonResponse({"status": "ok", "message": f"🤝 {target_user.username} artıq dostunuzdur!"})
+        return JsonResponse({"status": "error", "message": "Gözləyən dostluq istəyi tapılmadı."}, status=404)
+
+    if action in ("reject", "cancel", "remove"):
+        if existing:
+            existing.delete()
+            msg_map = {
+                "reject": "Dostluq istəyi rədd edildi.",
+                "cancel": "Göndərilən istək ləğv edildi.",
+                "remove": f"{target_user.username} dostluqdan çıxarıldı.",
+            }
+            return JsonResponse({"status": "ok", "message": msg_map[action]})
+        return JsonResponse({"status": "error", "message": "Dostluq əlaqəsi tapılmadı."}, status=404)
+
+    return JsonResponse({"status": "error", "message": "Naməlum əməliyyat"}, status=400)
+
+
+# -----------------------------
+# Günlük və Həftəlik Tapşırıqlar
+# -----------------------------
+DEFAULT_QUESTS = [
+    {
+        "code": "daily_park",
+        "title": "Park Gəzintisi",
+        "description": "Bu gün 1 park və ya bulvar bölgəsini ziyarət et",
+        "icon": "🌿",
+        "period": "daily",
+        "quest_type": "visit_category",
+        "target_category": "park",
+        "target_count": 1,
+        "reward_coins": 15,
+    },
+    {
+        "code": "daily_historical",
+        "title": "Tarixə Səyahət",
+        "description": "Bu gün 1 tarixi məkanı ziyarət et",
+        "icon": "🏛️",
+        "period": "daily",
+        "quest_type": "visit_category",
+        "target_category": "historical",
+        "target_count": 1,
+        "reward_coins": 20,
+    },
+    {
+        "code": "daily_favorite",
+        "title": "Sevimli Məkan",
+        "description": "Bu gün bəyəndiyin 1 yeri favoritlərə əlavə et",
+        "icon": "❤️",
+        "period": "daily",
+        "quest_type": "add_favorite",
+        "target_category": "",
+        "target_count": 1,
+        "reward_coins": 10,
+    },
+    {
+        "code": "weekly_any_3",
+        "title": "Şəhər Kəşfiyyatçısı",
+        "description": "Bu həftə istənilən kateqoriyadan 3 fərqli məkan ziyarət et",
+        "icon": "🧭",
+        "period": "weekly",
+        "quest_type": "visit_any",
+        "target_category": "",
+        "target_count": 3,
+        "reward_coins": 60,
+    },
+    {
+        "code": "weekly_landmark_2",
+        "title": "Görməli Yerlər Turu",
+        "description": "Bu həftə 2 görməli yer kəşf et",
+        "icon": "📸",
+        "period": "weekly",
+        "quest_type": "visit_category",
+        "target_category": "landmark",
+        "target_count": 2,
+        "reward_coins": 50,
+    },
+    {
+        "code": "weekly_trio",
+        "title": "Bölgə Kolleksiyası",
+        "description": "Bu həftə 3 fərqli kateqoriyadan (park, tarixi, görməli yer və s.) məkan ziyarət et",
+        "icon": "🗺️",
+        "period": "weekly",
+        "quest_type": "category_trio",
+        "target_category": "",
+        "target_count": 3,
+        "reward_coins": 100,
+    },
+]
+
+
+def _ensure_default_quests():
+    if Quest.objects.exists():
+        return
+    for q in DEFAULT_QUESTS:
+        Quest.objects.get_or_create(code=q["code"], defaults=q)
+
+
+def _get_period_bounds(period):
+    now = timezone.now()
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    if period == "daily":
+        return today_start, now.strftime("%Y-%m-%d")
+    # ISO week starts Monday
+    week_start = today_start - timedelta(days=today_start.weekday())
+    iso_year, iso_week, _ = now.isocalendar()
+    return week_start, f"{iso_year}-W{iso_week:02d}"
+
+
+def _calculate_quest_progress(user, quest, start_dt):
+    if quest.quest_type == "visit_category":
+        return CollectedCoin.objects.filter(
+            user=user,
+            collected_at__gte=start_dt,
+            coin__category=quest.target_category,
+        ).values("coin_id").distinct().count()
+
+    if quest.quest_type == "visit_any":
+        return CollectedCoin.objects.filter(
+            user=user,
+            collected_at__gte=start_dt,
+        ).values("coin_id").distinct().count()
+
+    if quest.quest_type == "add_favorite":
+        return FavoritePlace.objects.filter(
+            user=user,
+            created_at__gte=start_dt,
+        ).count()
+
+    if quest.quest_type == "category_trio":
+        return CollectedCoin.objects.filter(
+            user=user,
+            collected_at__gte=start_dt,
+        ).values("coin__category").distinct().count()
+
+    return 0
+
+
+@login_required
+def quests_view(request):
+    _ensure_default_quests()
+    quests = Quest.objects.filter(is_active=True).order_by('period', 'id')
+
+    daily_start, daily_key = _get_period_bounds("daily")
+    weekly_start, weekly_key = _get_period_bounds("weekly")
+
+    claimed_pairs = set(
+        QuestClaim.objects.filter(
+            user=request.user,
+            period_key__in=[daily_key, weekly_key],
+        ).values_list("quest_id", "period_key")
+    )
+
+    daily_list = []
+    weekly_list = []
+    claimable_count = 0
+
+    for q in quests:
+        start_dt, p_key = (daily_start, daily_key) if q.period == "daily" else (weekly_start, weekly_key)
+        progress = _calculate_quest_progress(request.user, q, start_dt)
+        completed = progress >= q.target_count
+        claimed = (q.id, p_key) in claimed_pairs
+        if completed and not claimed:
+            claimable_count += 1
+
+        item = {
+            "id": q.id,
+            "code": q.code,
+            "title": q.title,
+            "description": q.description,
+            "icon": q.icon,
+            "period": q.period,
+            "progress": min(progress, q.target_count),
+            "target_count": q.target_count,
+            "reward_coins": q.reward_coins,
+            "completed": completed,
+            "claimed": claimed,
+        }
+        if q.period == "daily":
+            daily_list.append(item)
+        else:
+            weekly_list.append(item)
+
+    return JsonResponse({
+        "daily": daily_list,
+        "weekly": weekly_list,
+        "claimable_count": claimable_count,
+    })
+
+
+@login_required
+def claim_quest_view(request, quest_id):
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+
+    quest = get_object_or_404(Quest, id=quest_id, is_active=True)
+    start_dt, period_key = _get_period_bounds(quest.period)
+    progress = _calculate_quest_progress(request.user, quest, start_dt)
+
+    if progress < quest.target_count:
+        return JsonResponse({
+            "status": "error",
+            "message": "Tapşırıq hələ tamamlanmayıb.",
+        }, status=400)
+
+    with transaction.atomic():
+        _, created = QuestClaim.objects.get_or_create(
+            user=request.user,
+            quest=quest,
+            period_key=period_key,
+        )
+        if not created:
+            return JsonResponse({
+                "status": "error",
+                "message": "Bu tapşırığın mükafatını artıq almısınız.",
+            }, status=400)
+
+        wallet, _ = CoinWallet.objects.select_for_update().get_or_create(user=request.user)
+        wallet.add_coins(quest.reward_coins)
+
+    return JsonResponse({
+        "status": "ok",
+        "new_balance": wallet.coins,
+        "total_earned": wallet.total_earned,
+        "message": f"🎯 '{quest.title}' tamamlandı! +{quest.reward_coins} Coin qazandınız!",
+    })
+
+
+# -----------------------------
+# Steam-tərzi Mağaza (Arxa Plan, Tema, Ünvan, Çərçivə, Tarixçə)
+# -----------------------------
+DEFAULT_SHOP_ITEMS = [
+    # Profil Arxa Planları
+    {
+        "code": "bg_baku_nights",
+        "name": "Bakı Gecələri",
+        "item_type": "background",
+        "description": "Gecə şəhər işıqları və dərin lacivərd parıltı.",
+        "price": 30,
+        "preview_icon": "🌃",
+        "css_value": "linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #7c3aed 100%)",
+    },
+    {
+        "code": "bg_caspian_wave",
+        "name": "Xəzər Dalğası",
+        "item_type": "background",
+        "description": "Dəniz mavisi və firuzəyi sahil havası.",
+        "price": 25,
+        "preview_icon": "🌊",
+        "css_value": "linear-gradient(135deg, #0c4a6e 0%, #0284c7 50%, #14b8a6 100%)",
+    },
+    {
+        "code": "bg_flame_neon",
+        "name": "Alov Qüllələri Neon",
+        "item_type": "background",
+        "description": "Alov qırmızısı və qızılı parıltı effekti.",
+        "price": 50,
+        "preview_icon": "🔥",
+        "css_value": "linear-gradient(135deg, #450a0a 0%, #dc2626 52%, #f59e0b 100%)",
+    },
+    {
+        "code": "bg_royal_gold",
+        "name": "Şirvanşah Qızılı",
+        "item_type": "background",
+        "description": "Tarixi saray zərifliyi və qızılı gradient.",
+        "price": 65,
+        "preview_icon": "👑",
+        "css_value": "linear-gradient(135deg, #1c1917 0%, #92400e 55%, #f59e0b 100%)",
+    },
+    # Sayt / Profil Temaları
+    {
+        "code": "theme_midnight",
+        "name": "Midnight Dark",
+        "item_type": "theme",
+        "description": "Steam-tərzi tünd gecə interfeysi.",
+        "price": 40,
+        "preview_icon": "🌙",
+        "css_value": "midnight",
+    },
+    {
+        "code": "theme_emerald",
+        "name": "Emerald Explorer",
+        "item_type": "theme",
+        "description": "Təbiət və park sevənlər üçün zümrüd yaşıl tema.",
+        "price": 35,
+        "preview_icon": "🌿",
+        "css_value": "emerald",
+    },
+    {
+        "code": "theme_royal",
+        "name": "Royal Gold",
+        "item_type": "theme",
+        "description": "Premium qızılı aksentli şık görünüş.",
+        "price": 60,
+        "preview_icon": "✨",
+        "css_value": "royal",
+    },
+    {
+        "code": "theme_rose",
+        "name": "Sunset Rose",
+        "item_type": "theme",
+        "description": "Gün batımı çəhrayı-bənövşəyi modern tema.",
+        "price": 35,
+        "preview_icon": "🌅",
+        "css_value": "rose",
+    },
+    # Profil Ünvanları / Rozetlər
+    {
+        "code": "badge_traveler",
+        "name": "Şəhər Səyyahı",
+        "item_type": "badge",
+        "description": "Profilinizdə və liderlik cədvəlində görünür.",
+        "price": 20,
+        "preview_icon": "🧭",
+        "css_value": "#2563eb",
+    },
+    {
+        "code": "badge_historian",
+        "name": "Tarix Aşiqi",
+        "item_type": "badge",
+        "description": "Tarixi məkanları sevən kəşfiyyatçılar üçün.",
+        "price": 35,
+        "preview_icon": "🏛️",
+        "css_value": "#d97706",
+    },
+    {
+        "code": "badge_gourmet",
+        "name": "Gurme Kəşfiyyatçı",
+        "item_type": "badge",
+        "description": "Ən yaxşı restoranları tapanlar üçün xüsusi ünvan.",
+        "price": 35,
+        "preview_icon": "🍽️",
+        "css_value": "#e11d48",
+    },
+    {
+        "code": "badge_vip",
+        "name": "VIP Bələdçi",
+        "item_type": "badge",
+        "description": "Ən prestijli şəhər bələdçisi ünvanı.",
+        "price": 80,
+        "preview_icon": "👑",
+        "css_value": "#9333ea",
+    },
+]
+
+
+def _ensure_default_shop_items():
+    if ShopItem.objects.exists():
+        return
+    for item in DEFAULT_SHOP_ITEMS:
+        ShopItem.objects.get_or_create(code=item["code"], defaults=item)
+
+
+@login_required
+def shop_data_view(request):
+    _ensure_default_shop_items()
+    profile, _ = Profile.objects.select_related(
+        'active_frame', 'active_background', 'active_theme', 'active_badge'
+    ).get_or_create(user=request.user)
+    wallet, _ = CoinWallet.objects.get_or_create(user=request.user)
+
+    owned_frame_ids = set(profile.owned_frames.values_list('id', flat=True))
+    owned_item_ids = set(profile.owned_items.values_list('id', flat=True))
+
+    frames = []
+    for f in ProfileFrame.objects.all().order_by('price', 'name'):
+        frames.append({
+            "id": f.id,
+            "name": f.name,
+            "price": f.price,
+            "image_url": f.image.url if f.image else "",
+            "owned": f.id in owned_frame_ids,
+            "active": profile.active_frame_id == f.id,
+        })
+
+    grouped = {"background": [], "theme": [], "badge": []}
+    for it in ShopItem.objects.filter(is_active=True).order_by('price', 'id'):
+        is_active_item = (
+            (it.item_type == 'background' and profile.active_background_id == it.id)
+            or (it.item_type == 'theme' and profile.active_theme_id == it.id)
+            or (it.item_type == 'badge' and profile.active_badge_id == it.id)
+        )
+        grouped.setdefault(it.item_type, []).append({
+            "id": it.id,
+            "code": it.code,
+            "name": it.name,
+            "item_type": it.item_type,
+            "description": it.description,
+            "price": it.price,
+            "preview_icon": it.preview_icon,
+            "css_value": it.css_value,
+            "owned": it.id in owned_item_ids,
+            "active": is_active_item,
+        })
+
+    purchases = []
+    for p in PurchaseHistory.objects.filter(user=request.user)[:30]:
+        purchases.append({
+            "id": p.id,
+            "item_type": p.get_item_type_display(),
+            "item_name": p.item_name,
+            "price": p.price,
+            "purchased_at": timezone.localtime(p.purchased_at).strftime("%d.%m.%Y %H:%M"),
+        })
+
+    return JsonResponse({
+        "coins": wallet.coins,
+        "frames": frames,
+        "backgrounds": grouped.get("background", []),
+        "themes": grouped.get("theme", []),
+        "badges": [],
+        "purchases": purchases,
+    })
+
+
+@login_required
+def buy_shop_item_view(request, item_id):
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+
+    item = get_object_or_404(ShopItem, id=item_id, is_active=True)
+    if item.item_type == "badge":
+        return JsonResponse({
+            "status": "error",
+            "message": "Ünvanlar coin ilə satılmır — məkanları ziyarət edərək nailiyyətlə qazanılır!",
+        }, status=400)
+
+    with transaction.atomic():
+        profile, _ = Profile.objects.select_for_update().get_or_create(user=request.user)
+        wallet, _ = CoinWallet.objects.select_for_update().get_or_create(user=request.user)
+
+        if profile.owned_items.filter(id=item.id).exists():
+            return JsonResponse({"status": "error", "message": "Bu məhsula artıq sahibsiniz."}, status=400)
+
+        if not request.user.is_superuser and wallet.coins < item.price:
+            return JsonResponse({
+                "status": "error",
+                "message": f"Kifayət qədər coininiz yoxdur! ({item.price} Coin lazımdır)",
+            }, status=400)
+
+        if not request.user.is_superuser:
+            wallet.coins -= item.price
+            wallet.save()
+        profile.owned_items.add(item)
+
+        PurchaseHistory.objects.create(
+            user=request.user,
+            item_type=item.item_type,
+            item_name=item.name,
+            price=item.price,
+        )
+
+    return JsonResponse({
+        "status": "ok",
+        "new_balance": wallet.coins,
+        "total_earned": wallet.total_earned,
+        "message": f"🛍️ '{item.name}' {item.price} coinə satın alındı!",
+    })
+
+
+@login_required
+def equip_shop_item_view(request):
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+    except (ValueError, json.JSONDecodeError):
+        return JsonResponse({"status": "error", "message": "Yanlış sorğu"}, status=400)
+
+    item_type = payload.get("item_type")
+    item_id = payload.get("item_id")
+    profile, _ = Profile.objects.get_or_create(user=request.user)
+
+    if item_type == "frame":
+        if not item_id:
+            profile.active_frame = None
+            profile.save()
+            return JsonResponse({"status": "ok", "message": "Çərçivə çıxarıldı.", "value": ""})
+        frame = get_object_or_404(ProfileFrame, id=item_id)
+        if not profile.owned_frames.filter(id=frame.id).exists():
+            return JsonResponse({"status": "error", "message": "Əvvəlcə bu çərçivəni satın alın."}, status=400)
+        profile.active_frame = frame
+        profile.save()
+        return JsonResponse({
+            "status": "ok",
+            "message": f"🖼️ '{frame.name}' çərçivəsi tətbiq edildi!",
+            "value": frame.image.url if frame.image else "",
+        })
+
+    if item_type == "title":
+        if not item_id:
+            profile.active_title_key = ""
+            profile.save()
+            return JsonResponse({"status": "ok", "message": "Aktiv ünvan çıxarıldı.", "value": ""})
+        unlocked_keys = {t["title_key"] for t in _compute_user_titles(request.user) if t["title_key"]}
+        if item_id not in unlocked_keys:
+            return JsonResponse({"status": "error", "message": "Bu ünvanı hələ qazanmamısınız!"}, status=400)
+        profile.active_title_key = item_id
+        profile.save()
+        label = _format_title_key(item_id)
+        return JsonResponse({
+            "status": "ok",
+            "message": f"🏅 '{label}' ünvanı profilinizə tətbiq edildi!",
+            "value": label,
+        })
+
+    if item_type in ("background", "theme"):
+        field_map = {
+            "background": "active_background",
+            "theme": "active_theme",
+            "badge": "active_badge",
+        }
+        field_name = field_map[item_type]
+        if not item_id:
+            setattr(profile, field_name, None)
+            profile.save()
+            return JsonResponse({"status": "ok", "message": "Varsayılan görünüşə qaytarıldı.", "value": ""})
+
+        item = get_object_or_404(ShopItem, id=item_id, item_type=item_type)
+        if not profile.owned_items.filter(id=item.id).exists():
+            return JsonResponse({"status": "error", "message": "Əvvəlcə bu məhsulu satın alın."}, status=400)
+
+        setattr(profile, field_name, item)
+        profile.save()
+        val = f"{item.preview_icon} {item.name}" if item_type == "badge" else item.css_value
+        return JsonResponse({
+            "status": "ok",
+            "message": f"✨ '{item.name}' profilinizə tətbiq edildi!",
+            "value": val,
+        })
+
+    return JsonResponse({"status": "error", "message": "Naməlum məhsul növü"}, status=400)
+
+
+# -----------------------------
+# Ayrı Tam Mağaza Səhifəsi (Steam Points Shop tərzi)
+# -----------------------------
+@login_required
+def market_page_view(request):
+    _ensure_default_shop_items()
+    wallet, _ = CoinWallet.objects.get_or_create(user=request.user)
+    profile, _ = Profile.objects.select_related(
+        'active_frame', 'active_background', 'active_theme', 'active_badge'
+    ).get_or_create(user=request.user)
+
+    context = {
+        'wallet': wallet,
+        'profile': profile,
+        'user_theme_code': profile.active_theme.css_value if profile.active_theme else 'default',
+        'user_avatar_url': profile.avatar.url if profile.avatar else '',
+        'user_frame_url': profile.active_frame.image.url if (profile.active_frame and profile.active_frame.image) else '',
+    }
+    return render(request, 'locations/market.html', context)
+
+
+# -----------------------------
+# Ayrı Tam Profil Səhifəsi (Steam Profil tərzi — Öz və Başqa İstifadəçilər)
+# -----------------------------
+def _build_profile_context(target_user, viewer_user):
+    _ensure_default_shop_items()
+    _ensure_default_quests()
+    wallet, _ = CoinWallet.objects.get_or_create(user=target_user)
+    profile, _ = Profile.objects.select_related(
+        'active_frame', 'active_background', 'active_theme', 'active_badge'
+    ).get_or_create(user=target_user)
+
+    is_owner = viewer_user.is_authenticated and viewer_user.id == target_user.id
+
+    visited_spots = CollectedCoin.objects.select_related('coin').filter(user=target_user).order_by('-collected_at')
+    total_spots = Coin.objects.count()
+    visited_count = visited_spots.values('coin_id').distinct().count()
+    completed_quests = QuestClaim.objects.select_related('quest').filter(user=target_user).order_by('-claimed_at')
+    favorites_count = FavoritePlace.objects.filter(user=target_user).count()
+    purchases = PurchaseHistory.objects.filter(user=target_user)[:20] if is_owner else []
+
+    ratio = (visited_count / total_spots) if total_spots > 0 else 0
+    if visited_count == 0:
+        explorer_rank = "🎒 Yeni Turist"
+    elif ratio >= 0.9:
+        explorer_rank = "👑 Şəhər Bələdçisi"
+    elif ratio >= 0.5:
+        explorer_rank = "🏛️ Tarix Ustası"
+    else:
+        explorer_rank = "🧭 Şəhər Kəşfiyyatçısı"
+
+    achievement_titles = _compute_user_titles(target_user)
+    active_title_text = _format_title_key(profile.active_title_key)
+
+    friend_status = "none"
+    friends_profiles = []
+    incoming_requests = []
+
+    if is_owner:
+        friend_ids = _get_friend_ids(target_user)
+        if friend_ids:
+            friends_profiles = list(
+                Profile.objects.select_related('user', 'active_frame').filter(user_id__in=friend_ids).order_by('nickname', 'user__username')
+            )
+        incoming_requests = list(
+            Friendship.objects.select_related('from_user', 'from_user__profile', 'from_user__profile__active_frame')
+            .filter(to_user=target_user, status='pending')
+        )
+    elif viewer_user.is_authenticated:
+        rel = Friendship.objects.filter(
+            Q(from_user=viewer_user, to_user=target_user)
+            | Q(from_user=target_user, to_user=viewer_user)
+        ).first()
+        if rel:
+            if rel.status == 'accepted':
+                friend_status = 'friends'
+            elif rel.from_user_id == viewer_user.id:
+                friend_status = 'sent'
+            else:
+                friend_status = 'received'
+
+    return {
+        'profile_user': target_user,
+        'is_owner': is_owner,
+        'wallet': wallet,
+        'profile': profile,
+        'user_theme_code': profile.active_theme.css_value if profile.active_theme else 'default',
+        'user_bg_css': profile.active_background.css_value if profile.active_background else '',
+        'user_avatar_url': profile.avatar.url if profile.avatar else '',
+        'user_frame_url': profile.active_frame.image.url if (profile.active_frame and profile.active_frame.image) else '',
+        'user_badge_text': active_title_text,
+        'explorer_rank': explorer_rank,
+        'achievement_titles': achievement_titles,
+        'friend_status': friend_status,
+        'friends_profiles': friends_profiles,
+        'incoming_requests': incoming_requests,
+        'visited_spots': visited_spots[:12],
+        'visited_count': visited_count,
+        'total_spots': total_spots,
+        'completed_quests': completed_quests[:12],
+        'completed_quests_count': completed_quests.count(),
+        'favorites_count': favorites_count,
+        'purchases': purchases,
+        'owned_frames': profile.owned_frames.all() if is_owner else [],
+        'owned_backgrounds': profile.owned_items.filter(item_type='background') if is_owner else [],
+        'owned_themes': profile.owned_items.filter(item_type='theme') if is_owner else [],
+    }
+
+
+@login_required
+def profile_page_view(request):
+    context = _build_profile_context(request.user, request.user)
+    return render(request, 'locations/profile.html', context)
+
+
+def public_profile_view(request, identifier):
+    clean = identifier.strip().lstrip('#').lstrip('@')
+    profile = (
+        Profile.objects
+        .select_related('user')
+        .filter(Q(public_id__iexact=clean) | Q(user__username__iexact=clean))
+        .first()
+    )
+    if profile:
+        target_user = profile.user
+    else:
+        target_user = get_object_or_404(User, username__iexact=clean)
+
+    context = _build_profile_context(target_user, request.user)
+    return render(request, 'locations/profile.html', context)
+
+
+# -----------------------------
+# İstifadəçi Axtarışı (ID, Nickname və ya Username)
+# -----------------------------
+def search_users_view(request):
+    q = request.GET.get('q', '').strip()
+    if len(q) < 1:
+        return JsonResponse({"users": []})
+
+    clean_q = q.lstrip('#').lstrip('@')
+    profiles = (
+        Profile.objects
+        .select_related('user', 'active_frame', 'active_badge', 'user__wallet')
+        .filter(
+            Q(public_id__icontains=clean_q)
+            | Q(nickname__icontains=clean_q)
+            | Q(user__username__icontains=clean_q)
+        )
+        .order_by('nickname', 'user__username')[:12]
+    )
+
+    results = []
+    for p in profiles:
+        wallet = getattr(p.user, 'wallet', None)
+        results.append({
+            "username": p.user.username,
+            "display_name": p.display_name,
+            "public_id": p.public_id,
+            "avatar_url": p.avatar.url if p.avatar else "",
+            "frame_url": p.active_frame.image.url if (p.active_frame and p.active_frame.image) else "",
+            "badge_text": _format_title_key(p.active_title_key),
+            "total_earned": wallet.total_earned if wallet else 0,
+            "profile_url": f"/locations/u/{p.public_id}/",
+        })
+    return JsonResponse({"users": results})
+
+
+# -----------------------------
+# Məkana çatdıqda coin verən funksiya (Təhlükəsizlik + Cooldown ilə)
+# -----------------------------
+@login_required
+def reward_arrival_view(request):
+    if request.method == "POST":
+        if request.body:
+            try:
+                payload = json.loads(request.body.decode("utf-8"))
+                u_lat = payload.get("user_lat")
+                u_lng = payload.get("user_lng")
+                d_lat = payload.get("dest_lat")
+                d_lng = payload.get("dest_lng")
+                if None not in (u_lat, u_lng, d_lat, d_lng):
+                    dist = _haversine_meters(float(u_lat), float(u_lng), float(d_lat), float(d_lng))
+                    if dist > 75:
+                        return JsonResponse({"status": "error", "message": "Məqsədə hələ çatmamısınız."}, status=400)
+            except (ValueError, TypeError, json.JSONDecodeError):
+                return JsonResponse({"status": "error", "message": "Yanlış məlumat formatı"}, status=400)
+
+        now = timezone.now()
+        with transaction.atomic():
+            wallet, _ = CoinWallet.objects.select_for_update().get_or_create(user=request.user)
+            if wallet.last_arrival_reward and (now - wallet.last_arrival_reward) < timedelta(minutes=5):
+                return JsonResponse({
+                    "status": "cooldown",
+                    "message": "Çatma mükafatını yenidən almaq üçün bir az gözləyin."
+                }, status=429)
+
+            wallet.last_arrival_reward = now
+            wallet.add_coins(15)
+
+        return JsonResponse({
+            "status": "success",
+            "new_balance": wallet.coins,
+            "total_earned": wallet.total_earned,
+            "message": "🏁 Təbriklər! Məqsədə çatdınız və +15 Coin qazandınız!"
+        })
+    return JsonResponse({"status": "error"}, status=400)
+
+
+# -----------------------------
+# Marker favoritdir yoxlama
+# -----------------------------
+@login_required
+def is_favorite_view(request):
+    try:
+        lat = float(request.GET.get("lat"))
+        lng = float(request.GET.get("lng"))
+    except (TypeError, ValueError):
+        return JsonResponse({"is_favorite": False})
+
+    exists = FavoritePlace.objects.filter(
+        user=request.user,
+        latitude__range=(lat - COORD_TOLERANCE, lat + COORD_TOLERANCE),
+        longitude__range=(lng - COORD_TOLERANCE, lng + COORD_TOLERANCE),
+    ).exists()
+    return JsonResponse({"is_favorite": exists})
+
+
+# -----------------------------
+# Favorit sil (koordinat)
+# -----------------------------
+@login_required
+def remove_favorite_by_coords_view(request):
+    if request.method == "POST":
+        try:
+            lat = float(request.POST.get("lat"))
+            lng = float(request.POST.get("lng"))
+        except (TypeError, ValueError):
+            return JsonResponse({"status": "error", "message": "Yanlış koordinat"}, status=400)
+
+        deleted_count, _ = FavoritePlace.objects.filter(
+            user=request.user,
+            latitude__range=(lat - COORD_TOLERANCE, lat + COORD_TOLERANCE),
+            longitude__range=(lng - COORD_TOLERANCE, lng + COORD_TOLERANCE),
+        ).delete()
+        if deleted_count > 0:
+            return JsonResponse({"status": "ok"})
+        return JsonResponse({"status": "error"}, status=404)
+    return JsonResponse({"status": "error"}, status=400)
+
+
+# -----------------------------
+# Favorit sil (id)
+# -----------------------------
+@login_required
+def remove_favorite_view(request, id):
+    if request.method in ["DELETE", "POST"]:
+        try:
+            fav = FavoritePlace.objects.get(id=id, user=request.user)
+            fav.delete()
+            return JsonResponse({"status": "ok"})
+        except FavoritePlace.DoesNotExist:
+            return JsonResponse({"status": "error"}, status=404)
+    return JsonResponse({"status": "error"}, status=400)
+
+# -----------------------------
+# Turistik Məkan və Coinləri Getir
+# -----------------------------
+def get_coins(request):
+    try:
+        coins_queryset = Coin.objects.all().order_by('-amount', 'name')
+        category = request.GET.get('category', '').strip()
+        if category and category != 'all':
+            coins_queryset = coins_queryset.filter(category=category)
+
+        today = timezone.localdate()
+        collected_ids = set()
+        visited_today_ids = set()
+        if request.user.is_authenticated:
+            collected_ids = set(
+                CollectedCoin.objects.filter(user=request.user).values_list('coin_id', flat=True)
+            )
+            visited_today_ids = set(
+                SpotVisit.objects.filter(user=request.user, visit_date=today).values_list('coin_id', flat=True)
+            )
+
+        coins = []
+        for c in coins_queryset:
+            coins.append({
+                'id': c.id,
+                'name': c.name,
+                'category': c.category,
+                'category_label': c.get_category_display(),
+                'description': c.description,
+                'address': c.address,
+                'photo_url': c.photo_url,
+                'amount': c.amount,
+                'radius_meters': c.radius_meters,
+                'lat': float(c.latitude),
+                'lng': float(c.longitude),
+                'collected': c.id in collected_ids,
+                'visited_today': c.id in visited_today_ids,
+            })
+        return JsonResponse(coins, safe=False)
+    except Exception:
+        return JsonResponse([], safe=False)
+
+
+# -----------------------------
+# Coini / Məkan Mükafatını Topla (GÜVENLİ)
+# -----------------------------
+@login_required
+def collect_coin(request, coin_id):
+    if request.method == "POST":
+        try:
+            try:
+                coin = Coin.objects.get(id=coin_id)
+            except Coin.DoesNotExist:
+                return JsonResponse({"status": "error", "message": "Məkan tapılmadı"}, status=404)
+
+            # Konum gönderildiyse mesafeyi sunucu tarafında da doğrula
+            if request.body:
+                try:
+                    payload = json.loads(request.body.decode("utf-8"))
+                    user_lat = payload.get("lat")
+                    user_lng = payload.get("lng")
+                    if user_lat is not None and user_lng is not None:
+                        distance = _haversine_meters(
+                            float(user_lat), float(user_lng),
+                            float(coin.latitude), float(coin.longitude),
+                        )
+                        allowed_radius = max(int(coin.radius_meters or 45), 50)
+                        if distance > allowed_radius:
+                            return JsonResponse({
+                                "status": "error",
+                                "distance": round(distance),
+                                "required_radius": allowed_radius,
+                                "message": f"Bu məkandan coin almaq üçün {allowed_radius}m daxilində olmalısınız (hazırda ~{round(distance)}m uzaqdasınız)."
+                            }, status=400)
+                except (ValueError, TypeError, json.JSONDecodeError):
+                    return JsonResponse({"status": "error", "message": "Yanlış məlumat formatı"}, status=400)
+
+            today = timezone.localdate()
+            with transaction.atomic():
+                _, visit_created = SpotVisit.objects.get_or_create(
+                    user=request.user,
+                    coin=coin,
+                    visit_date=today,
+                )
+                if not visit_created:
+                    return JsonResponse({
+                        "status": "error",
+                        "message": "Bu məkanı bu gün artıq ziyarət etmisiniz! Sabah yenidən sayılacaq."
+                    }, status=400)
+
+                already_collected = CollectedCoin.objects.filter(user=request.user, coin=coin).exists()
+                wallet, _ = CoinWallet.objects.select_for_update().get_or_create(user=request.user)
+
+                if not already_collected:
+                    coin_amount = getattr(coin, 'amount', 15)
+                    CollectedCoin.objects.create(user=request.user, coin=coin)
+                    msg = f"🎉 '{coin.name}' ziyarət edildi! +{coin_amount} Coin qazandınız!"
+                else:
+                    coin_amount = 5
+                    msg = f"🧭 '{coin.name}' gündəlik ziyarət qeydə alındı! +{coin_amount} Coin"
+
+                wallet.add_coins(coin_amount)
+
+            return JsonResponse({
+                "status": "ok",
+                "new_balance": wallet.coins,
+                "total_earned": wallet.total_earned,
+                "message": msg,
+            })
+
+        except Exception as err:
+            return JsonResponse({"status": "error", "message": str(err)}, status=500)
+
+    return JsonResponse({"status": "error"}, status=400)
+
+
+@login_required
+def update_live_location(request):
+    if request.method == "POST":
+        try:
+            lat = float(request.POST.get("lat"))
+            lng = float(request.POST.get("lng"))
+        except (TypeError, ValueError):
+            return JsonResponse({"status": "error", "message": "Yanlış koordinat"}, status=400)
+
+        profile, _ = Profile.objects.get_or_create(user=request.user)
+        if not profile.share_live_location:
+            return JsonResponse({"status": "disabled", "message": "Canlı konum paylaşımı qapalıdır."})
+
+        profile.latitude = lat
+        profile.longitude = lng
+        profile.save(update_fields=['latitude', 'longitude'])
+
+        return JsonResponse({"status": "ok"})
+
+    return JsonResponse({"status": "error"}, status=400)
+
+
+@login_required
+def toggle_live_location_view(request):
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+
+    profile, _ = Profile.objects.get_or_create(user=request.user)
+    new_state = not profile.share_live_location
+    if request.body:
+        try:
+            payload = json.loads(request.body.decode("utf-8"))
+            if "enabled" in payload:
+                new_state = bool(payload["enabled"])
+        except (ValueError, json.JSONDecodeError):
+            pass
+
+    profile.share_live_location = new_state
+    if not new_state:
+        profile.latitude = None
+        profile.longitude = None
+    profile.save(update_fields=['share_live_location', 'latitude', 'longitude'])
+
+    msg = (
+        "📡 Canlı konumunuz AÇILDI — yalnız dostlarınız xəritədə sizi görə bilər."
+        if new_state
+        else "🔒 Canlı konumunuz QAPADILDI — xəritədə artıq görünmürsünüz."
+    )
+    return JsonResponse({"status": "ok", "enabled": new_state, "message": msg})
+
+
+# -----------------------------
+# Liderlik Cədvəli (Top 10 - Admin/Staff istisna olmaqla)
+# -----------------------------
+def leaderboard_view(request):
+    wallets = (
+        CoinWallet.objects
+        .select_related('user', 'user__profile', 'user__profile__active_frame', 'user__profile__active_badge')
+        .filter(user__is_superuser=False, user__is_staff=False)
+        .order_by('-total_earned', '-coins')[:10]
+    )
+    data = []
+    for idx, wallet in enumerate(wallets, start=1):
+        profile = getattr(wallet.user, 'profile', None)
+        avatar_url = profile.avatar.url if (profile and profile.avatar) else ""
+        frame_url = (
+            profile.active_frame.image.url
+            if (profile and profile.active_frame and profile.active_frame.image)
+            else ""
+        )
+        badge_text = _format_title_key(profile.active_title_key) if profile else ""
+        data.append({
+            "rank": idx,
+            "username": wallet.user.username,
+            "display_name": profile.display_name if profile else wallet.user.username,
+            "public_id": profile.public_id if profile else "",
+            "coins": wallet.coins,
+            "total_earned": wallet.total_earned,
+            "avatar_url": avatar_url,
+            "frame_url": frame_url,
+            "badge_text": badge_text,
+            "is_current_user": request.user.is_authenticated and wallet.user_id == request.user.id,
+        })
+    return JsonResponse({"leaderboard": data})
+
+
+def _get_friend_ids(user):
+    relations = Friendship.objects.filter(
+        Q(from_user=user) | Q(to_user=user),
+        status='accepted',
+    ).values_list('from_user_id', 'to_user_id')
+    friend_ids = set()
+    for f_id, t_id in relations:
+        friend_ids.add(t_id if f_id == user.id else f_id)
+    return friend_ids
+
+
+# -----------------------------
+# Xəritədə Canlı Konumu Açıq Olan Dostlar
+# -----------------------------
+@login_required
+def nearby_players_view(request):
+    friend_ids = _get_friend_ids(request.user)
+    if not friend_ids:
+        return JsonResponse({"players": []})
+
+    profiles = (
+        Profile.objects
+        .select_related('user', 'active_frame')
+        .filter(
+            user_id__in=friend_ids,
+            share_live_location=True,
+            latitude__isnull=False,
+            longitude__isnull=False,
+        )
+    )
+    players = []
+    for p in profiles:
+        players.append({
+            "username": p.user.username,
+            "display_name": p.display_name,
+            "public_id": p.public_id,
+            "profile_url": f"/locations/u/{p.public_id}/",
+            "lat": float(p.latitude),
+            "lng": float(p.longitude),
+            "avatar_url": p.avatar.url if p.avatar else "",
+            "frame_url": p.active_frame.image.url if (p.active_frame and p.active_frame.image) else "",
+        })
+    return JsonResponse({"players": players})
+
+
+# -----------------------------
+# Dostluq Əməliyyatları (Göndər / Qəbul Et / Rədd Et / Ləğv Et / Çıxar)
+# -----------------------------
+@login_required
+def friend_action_view(request):
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+    except (ValueError, json.JSONDecodeError):
+        return JsonResponse({"status": "error", "message": "Yanlış sorğu"}, status=400)
+
+    action = payload.get("action")
+    target_user_id = payload.get("target_user_id")
+    if not target_user_id:
+        return JsonResponse({"status": "error", "message": "İstifadəçi seçilməyib"}, status=400)
+
+    target_user = get_object_or_404(User, id=target_user_id)
+    if target_user.id == request.user.id:
+        return JsonResponse({"status": "error", "message": "Özünüzə dostluq istəyi göndərə bilməzsiniz."}, status=400)
+
+    existing = Friendship.objects.filter(
+        Q(from_user=request.user, to_user=target_user)
+        | Q(from_user=target_user, to_user=request.user)
+    ).first()
+
+    if action == "send":
+        if existing:
+            if existing.status == "accepted":
+                return JsonResponse({"status": "ok", "message": "Artıq dostsunuz."})
+            if existing.from_user_id == target_user.id:
+                existing.status = "accepted"
+                existing.save(update_fields=["status"])
+                return JsonResponse({"status": "ok", "message": f"🤝 {target_user.username} ilə dost oldunuz!"})
+            return JsonResponse({"status": "ok", "message": "Dostluq istəyi artıq göndərilib."})
+
+        Friendship.objects.create(from_user=request.user, to_user=target_user, status="pending")
+        return JsonResponse({"status": "ok", "message": f"📨 {target_user.username} istifadəçisinə dostluq istəyi göndərildi!"})
+
+    if action == "accept":
+        if existing and existing.to_user_id == request.user.id and existing.status == "pending":
+            existing.status = "accepted"
+            existing.save(update_fields=["status"])
+            return JsonResponse({"status": "ok", "message": f"🤝 {target_user.username} artıq dostunuzdur!"})
+        return JsonResponse({"status": "error", "message": "Gözləyən dostluq istəyi tapılmadı."}, status=404)
+
+    if action in ("reject", "cancel", "remove"):
+        if existing:
+            existing.delete()
+            msg_map = {
+                "reject": "Dostluq istəyi rədd edildi.",
+                "cancel": "Göndərilən istək ləğv edildi.",
+                "remove": f"{target_user.username} dostluqdan çıxarıldı.",
+            }
+            return JsonResponse({"status": "ok", "message": msg_map[action]})
+        return JsonResponse({"status": "error", "message": "Dostluq əlaqəsi tapılmadı."}, status=404)
+
+    return JsonResponse({"status": "error", "message": "Naməlum əməliyyat"}, status=400)
+
+
+# -----------------------------
+# Günlük və Həftəlik Tapşırıqlar
+# -----------------------------
+DEFAULT_QUESTS = [
+    {
+        "code": "daily_park",
+        "title": "Park Gəzintisi",
+        "description": "Bu gün 1 park və ya bulvar bölgəsini ziyarət et",
+        "icon": "🌿",
+        "period": "daily",
+        "quest_type": "visit_category",
+        "target_category": "park",
+        "target_count": 1,
+        "reward_coins": 15,
+    },
+    {
+        "code": "daily_historical",
+        "title": "Tarixə Səyahət",
+        "description": "Bu gün 1 tarixi məkanı ziyarət et",
+        "icon": "🏛️",
+        "period": "daily",
+        "quest_type": "visit_category",
+        "target_category": "historical",
+        "target_count": 1,
+        "reward_coins": 20,
+    },
+    {
+        "code": "daily_favorite",
+        "title": "Sevimli Məkan",
+        "description": "Bu gün bəyəndiyin 1 yeri favoritlərə əlavə et",
+        "icon": "❤️",
+        "period": "daily",
+        "quest_type": "add_favorite",
+        "target_category": "",
+        "target_count": 1,
+        "reward_coins": 10,
+    },
+    {
+        "code": "weekly_any_3",
+        "title": "Şəhər Kəşfiyyatçısı",
+        "description": "Bu həftə istənilən kateqoriyadan 3 fərqli məkan ziyarət et",
+        "icon": "🧭",
+        "period": "weekly",
+        "quest_type": "visit_any",
+        "target_category": "",
+        "target_count": 3,
+        "reward_coins": 60,
+    },
+    {
+        "code": "weekly_landmark_2",
+        "title": "Görməli Yerlər Turu",
+        "description": "Bu həftə 2 görməli yer kəşf et",
+        "icon": "📸",
+        "period": "weekly",
+        "quest_type": "visit_category",
+        "target_category": "landmark",
+        "target_count": 2,
+        "reward_coins": 50,
+    },
+    {
+        "code": "weekly_trio",
+        "title": "Bölgə Kolleksiyası",
+        "description": "Bu həftə 3 fərqli kateqoriyadan (park, tarixi, görməli yer və s.) məkan ziyarət et",
+        "icon": "🗺️",
+        "period": "weekly",
+        "quest_type": "category_trio",
+        "target_category": "",
+        "target_count": 3,
+        "reward_coins": 100,
+    },
+]
+
+
+def _ensure_default_quests():
+    if Quest.objects.exists():
+        return
+    for q in DEFAULT_QUESTS:
+        Quest.objects.get_or_create(code=q["code"], defaults=q)
+
+
+def _get_period_bounds(period):
+    now = timezone.now()
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    if period == "daily":
+        return today_start, now.strftime("%Y-%m-%d")
+    # ISO week starts Monday
+    week_start = today_start - timedelta(days=today_start.weekday())
+    iso_year, iso_week, _ = now.isocalendar()
+    return week_start, f"{iso_year}-W{iso_week:02d}"
+
+
+def _calculate_quest_progress(user, quest, start_dt):
+    if quest.quest_type == "visit_category":
+        return CollectedCoin.objects.filter(
+            user=user,
+            collected_at__gte=start_dt,
+            coin__category=quest.target_category,
+        ).values("coin_id").distinct().count()
+
+    if quest.quest_type == "visit_any":
+        return CollectedCoin.objects.filter(
+            user=user,
+            collected_at__gte=start_dt,
+        ).values("coin_id").distinct().count()
+
+    if quest.quest_type == "add_favorite":
+        return FavoritePlace.objects.filter(
+            user=user,
+            created_at__gte=start_dt,
+        ).count()
+
+    if quest.quest_type == "category_trio":
+        return CollectedCoin.objects.filter(
+            user=user,
+            collected_at__gte=start_dt,
+        ).values("coin__category").distinct().count()
+
+    return 0
+
+
+@login_required
+def quests_view(request):
+    _ensure_default_quests()
+    quests = Quest.objects.filter(is_active=True).order_by('period', 'id')
+
+    daily_start, daily_key = _get_period_bounds("daily")
+    weekly_start, weekly_key = _get_period_bounds("weekly")
+
+    claimed_pairs = set(
+        QuestClaim.objects.filter(
+            user=request.user,
+            period_key__in=[daily_key, weekly_key],
+        ).values_list("quest_id", "period_key")
+    )
+
+    daily_list = []
+    weekly_list = []
+    claimable_count = 0
+
+    for q in quests:
+        start_dt, p_key = (daily_start, daily_key) if q.period == "daily" else (weekly_start, weekly_key)
+        progress = _calculate_quest_progress(request.user, q, start_dt)
+        completed = progress >= q.target_count
+        claimed = (q.id, p_key) in claimed_pairs
+        if completed and not claimed:
+            claimable_count += 1
+
+        item = {
+            "id": q.id,
+            "code": q.code,
+            "title": q.title,
+            "description": q.description,
+            "icon": q.icon,
+            "period": q.period,
+            "progress": min(progress, q.target_count),
+            "target_count": q.target_count,
+            "reward_coins": q.reward_coins,
+            "completed": completed,
+            "claimed": claimed,
+        }
+        if q.period == "daily":
+            daily_list.append(item)
+        else:
+            weekly_list.append(item)
+
+    return JsonResponse({
+        "daily": daily_list,
+        "weekly": weekly_list,
+        "claimable_count": claimable_count,
+    })
+
+
+@login_required
+def claim_quest_view(request, quest_id):
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+
+    quest = get_object_or_404(Quest, id=quest_id, is_active=True)
+    start_dt, period_key = _get_period_bounds(quest.period)
+    progress = _calculate_quest_progress(request.user, quest, start_dt)
+
+    if progress < quest.target_count:
+        return JsonResponse({
+            "status": "error",
+            "message": "Tapşırıq hələ tamamlanmayıb.",
+        }, status=400)
+
+    with transaction.atomic():
+        _, created = QuestClaim.objects.get_or_create(
+            user=request.user,
+            quest=quest,
+            period_key=period_key,
+        )
+        if not created:
+            return JsonResponse({
+                "status": "error",
+                "message": "Bu tapşırığın mükafatını artıq almısınız.",
+            }, status=400)
+
+        wallet, _ = CoinWallet.objects.select_for_update().get_or_create(user=request.user)
+        wallet.add_coins(quest.reward_coins)
+
+    return JsonResponse({
+        "status": "ok",
+        "new_balance": wallet.coins,
+        "total_earned": wallet.total_earned,
+        "message": f"🎯 '{quest.title}' tamamlandı! +{quest.reward_coins} Coin qazandınız!",
+    })
+
+
+# -----------------------------
+# Steam-tərzi Mağaza (Arxa Plan, Tema, Ünvan, Çərçivə, Tarixçə)
+# -----------------------------
+DEFAULT_SHOP_ITEMS = [
+    # Profil Arxa Planları
+    {
+        "code": "bg_baku_nights",
+        "name": "Bakı Gecələri",
+        "item_type": "background",
+        "description": "Gecə şəhər işıqları və dərin lacivərd parıltı.",
+        "price": 30,
+        "preview_icon": "🌃",
+        "css_value": "linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #7c3aed 100%)",
+    },
+    {
+        "code": "bg_caspian_wave",
+        "name": "Xəzər Dalğası",
+        "item_type": "background",
+        "description": "Dəniz mavisi və firuzəyi sahil havası.",
+        "price": 25,
+        "preview_icon": "🌊",
+        "css_value": "linear-gradient(135deg, #0c4a6e 0%, #0284c7 50%, #14b8a6 100%)",
+    },
+    {
+        "code": "bg_flame_neon",
+        "name": "Alov Qüllələri Neon",
+        "item_type": "background",
+        "description": "Alov qırmızısı və qızılı parıltı effekti.",
+        "price": 50,
+        "preview_icon": "🔥",
+        "css_value": "linear-gradient(135deg, #450a0a 0%, #dc2626 52%, #f59e0b 100%)",
+    },
+    {
+        "code": "bg_royal_gold",
+        "name": "Şirvanşah Qızılı",
+        "item_type": "background",
+        "description": "Tarixi saray zərifliyi və qızılı gradient.",
+        "price": 65,
+        "preview_icon": "👑",
+        "css_value": "linear-gradient(135deg, #1c1917 0%, #92400e 55%, #f59e0b 100%)",
+    },
+    # Sayt / Profil Temaları
+    {
+        "code": "theme_midnight",
+        "name": "Midnight Dark",
+        "item_type": "theme",
+        "description": "Steam-tərzi tünd gecə interfeysi.",
+        "price": 40,
+        "preview_icon": "🌙",
+        "css_value": "midnight",
+    },
+    {
+        "code": "theme_emerald",
+        "name": "Emerald Explorer",
+        "item_type": "theme",
+        "description": "Təbiət və park sevənlər üçün zümrüd yaşıl tema.",
+        "price": 35,
+        "preview_icon": "🌿",
+        "css_value": "emerald",
+    },
+    {
+        "code": "theme_royal",
+        "name": "Royal Gold",
+        "item_type": "theme",
+        "description": "Premium qızılı aksentli şık görünüş.",
+        "price": 60,
+        "preview_icon": "✨",
+        "css_value": "royal",
+    },
+    {
+        "code": "theme_rose",
+        "name": "Sunset Rose",
+        "item_type": "theme",
+        "description": "Gün batımı çəhrayı-bənövşəyi modern tema.",
+        "price": 35,
+        "preview_icon": "🌅",
+        "css_value": "rose",
+    },
+    # Profil Ünvanları / Rozetlər
+    {
+        "code": "badge_traveler",
+        "name": "Şəhər Səyyahı",
+        "item_type": "badge",
+        "description": "Profilinizdə və liderlik cədvəlində görünür.",
+        "price": 20,
+        "preview_icon": "🧭",
+        "css_value": "#2563eb",
+    },
+    {
+        "code": "badge_historian",
+        "name": "Tarix Aşiqi",
+        "item_type": "badge",
+        "description": "Tarixi məkanları sevən kəşfiyyatçılar üçün.",
+        "price": 35,
+        "preview_icon": "🏛️",
+        "css_value": "#d97706",
+    },
+    {
+        "code": "badge_gourmet",
+        "name": "Gurme Kəşfiyyatçı",
+        "item_type": "badge",
+        "description": "Ən yaxşı restoranları tapanlar üçün xüsusi ünvan.",
+        "price": 35,
+        "preview_icon": "🍽️",
+        "css_value": "#e11d48",
+    },
+    {
+        "code": "badge_vip",
+        "name": "VIP Bələdçi",
+        "item_type": "badge",
+        "description": "Ən prestijli şəhər bələdçisi ünvanı.",
+        "price": 80,
+        "preview_icon": "👑",
+        "css_value": "#9333ea",
+    },
+]
+
+
+def _ensure_default_shop_items():
+    if ShopItem.objects.exists():
+        return
+    for item in DEFAULT_SHOP_ITEMS:
+        ShopItem.objects.get_or_create(code=item["code"], defaults=item)
+
+
+@login_required
+def shop_data_view(request):
+    _ensure_default_shop_items()
+    profile, _ = Profile.objects.select_related(
+        'active_frame', 'active_background', 'active_theme', 'active_badge'
+    ).get_or_create(user=request.user)
+    wallet, _ = CoinWallet.objects.get_or_create(user=request.user)
+
+    owned_frame_ids = set(profile.owned_frames.values_list('id', flat=True))
+    owned_item_ids = set(profile.owned_items.values_list('id', flat=True))
+
+    frames = []
+    for f in ProfileFrame.objects.all().order_by('price', 'name'):
+        frames.append({
+            "id": f.id,
+            "name": f.name,
+            "price": f.price,
+            "image_url": f.image.url if f.image else "",
+            "owned": f.id in owned_frame_ids,
+            "active": profile.active_frame_id == f.id,
+        })
+
+    grouped = {"background": [], "theme": [], "badge": []}
+    for it in ShopItem.objects.filter(is_active=True).order_by('price', 'id'):
+        is_active_item = (
+            (it.item_type == 'background' and profile.active_background_id == it.id)
+            or (it.item_type == 'theme' and profile.active_theme_id == it.id)
+            or (it.item_type == 'badge' and profile.active_badge_id == it.id)
+        )
+        grouped.setdefault(it.item_type, []).append({
+            "id": it.id,
+            "code": it.code,
+            "name": it.name,
+            "item_type": it.item_type,
+            "description": it.description,
+            "price": it.price,
+            "preview_icon": it.preview_icon,
+            "css_value": it.css_value,
+            "owned": it.id in owned_item_ids,
+            "active": is_active_item,
+        })
+
+    purchases = []
+    for p in PurchaseHistory.objects.filter(user=request.user)[:30]:
+        purchases.append({
+            "id": p.id,
+            "item_type": p.get_item_type_display(),
+            "item_name": p.item_name,
+            "price": p.price,
+            "purchased_at": timezone.localtime(p.purchased_at).strftime("%d.%m.%Y %H:%M"),
+        })
+
+    return JsonResponse({
+        "coins": wallet.coins,
+        "frames": frames,
+        "backgrounds": grouped.get("background", []),
+        "themes": grouped.get("theme", []),
+        "badges": [],
+        "purchases": purchases,
+    })
+
+
+@login_required
+def buy_shop_item_view(request, item_id):
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+
+    item = get_object_or_404(ShopItem, id=item_id, is_active=True)
+    if item.item_type == "badge":
+        return JsonResponse({
+            "status": "error",
+            "message": "Ünvanlar coin ilə satılmır — məkanları ziyarət edərək nailiyyətlə qazanılır!",
+        }, status=400)
+
+    with transaction.atomic():
+        profile, _ = Profile.objects.select_for_update().get_or_create(user=request.user)
+        wallet, _ = CoinWallet.objects.select_for_update().get_or_create(user=request.user)
+
+        if profile.owned_items.filter(id=item.id).exists():
+            return JsonResponse({"status": "error", "message": "Bu məhsula artıq sahibsiniz."}, status=400)
+
+        if not request.user.is_superuser and wallet.coins < item.price:
+            return JsonResponse({
+                "status": "error",
+                "message": f"Kifayət qədər coininiz yoxdur! ({item.price} Coin lazımdır)",
+            }, status=400)
+
+        if not request.user.is_superuser:
+            wallet.coins -= item.price
+            wallet.save()
+        profile.owned_items.add(item)
+
+        PurchaseHistory.objects.create(
+            user=request.user,
+            item_type=item.item_type,
+            item_name=item.name,
+            price=item.price,
+        )
+
+    return JsonResponse({
+        "status": "ok",
+        "new_balance": wallet.coins,
+        "total_earned": wallet.total_earned,
+        "message": f"🛍️ '{item.name}' {item.price} coinə satın alındı!",
+    })
+
+
+@login_required
+def equip_shop_item_view(request):
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+    except (ValueError, json.JSONDecodeError):
+        return JsonResponse({"status": "error", "message": "Yanlış sorğu"}, status=400)
+
+    item_type = payload.get("item_type")
+    item_id = payload.get("item_id")
+    profile, _ = Profile.objects.get_or_create(user=request.user)
+
+    if item_type == "frame":
+        if not item_id:
+            profile.active_frame = None
+            profile.save()
+            return JsonResponse({"status": "ok", "message": "Çərçivə çıxarıldı.", "value": ""})
+        frame = get_object_or_404(ProfileFrame, id=item_id)
+        if not profile.owned_frames.filter(id=frame.id).exists():
+            return JsonResponse({"status": "error", "message": "Əvvəlcə bu çərçivəni satın alın."}, status=400)
+        profile.active_frame = frame
+        profile.save()
+        return JsonResponse({
+            "status": "ok",
+            "message": f"🖼️ '{frame.name}' çərçivəsi tətbiq edildi!",
+            "value": frame.image.url if frame.image else "",
+        })
+
+    if item_type == "title":
+        if not item_id:
+            profile.active_title_key = ""
+            profile.save()
+            return JsonResponse({"status": "ok", "message": "Aktiv ünvan çıxarıldı.", "value": ""})
+        unlocked_keys = {t["title_key"] for t in _compute_user_titles(request.user) if t["title_key"]}
+        if item_id not in unlocked_keys:
+            return JsonResponse({"status": "error", "message": "Bu ünvanı hələ qazanmamısınız!"}, status=400)
+        profile.active_title_key = item_id
+        profile.save()
+        label = _format_title_key(item_id)
+        return JsonResponse({
+            "status": "ok",
+            "message": f"🏅 '{label}' ünvanı profilinizə tətbiq edildi!",
+            "value": label,
+        })
+
+    if item_type in ("background", "theme"):
+        field_map = {
+            "background": "active_background",
+            "theme": "active_theme",
+            "badge": "active_badge",
+        }
+        field_name = field_map[item_type]
+        if not item_id:
+            setattr(profile, field_name, None)
+            profile.save()
+            return JsonResponse({"status": "ok", "message": "Varsayılan görünüşə qaytarıldı.", "value": ""})
+
+        item = get_object_or_404(ShopItem, id=item_id, item_type=item_type)
+        if not profile.owned_items.filter(id=item.id).exists():
+            return JsonResponse({"status": "error", "message": "Əvvəlcə bu məhsulu satın alın."}, status=400)
+
+        setattr(profile, field_name, item)
+        profile.save()
+        val = f"{item.preview_icon} {item.name}" if item_type == "badge" else item.css_value
+        return JsonResponse({
+            "status": "ok",
+            "message": f"✨ '{item.name}' profilinizə tətbiq edildi!",
+            "value": val,
+        })
+
+    return JsonResponse({"status": "error", "message": "Naməlum məhsul növü"}, status=400)
+
+
+# -----------------------------
+# Ayrı Tam Mağaza Səhifəsi (Steam Points Shop tərzi)
+# -----------------------------
+@login_required
+def market_page_view(request):
+    _ensure_default_shop_items()
+    wallet, _ = CoinWallet.objects.get_or_create(user=request.user)
+    profile, _ = Profile.objects.select_related(
+        'active_frame', 'active_background', 'active_theme', 'active_badge'
+    ).get_or_create(user=request.user)
+
+    context = {
+        'wallet': wallet,
+        'profile': profile,
+        'user_theme_code': profile.active_theme.css_value if profile.active_theme else 'default',
+        'user_avatar_url': profile.avatar.url if profile.avatar else '',
+        'user_frame_url': profile.active_frame.image.url if (profile.active_frame and profile.active_frame.image) else '',
+    }
+    return render(request, 'locations/market.html', context)
+
+
+# -----------------------------
+# Ayrı Tam Profil Səhifəsi (Steam Profil tərzi — Öz və Başqa İstifadəçilər)
+# -----------------------------
+def _build_profile_context(target_user, viewer_user):
+    _ensure_default_shop_items()
+    _ensure_default_quests()
+    wallet, _ = CoinWallet.objects.get_or_create(user=target_user)
+    profile, _ = Profile.objects.select_related(
+        'active_frame', 'active_background', 'active_theme', 'active_badge'
+    ).get_or_create(user=target_user)
+
+    is_owner = viewer_user.is_authenticated and viewer_user.id == target_user.id
+
+    visited_spots = CollectedCoin.objects.select_related('coin').filter(user=target_user).order_by('-collected_at')
+    total_spots = Coin.objects.count()
+    visited_count = visited_spots.values('coin_id').distinct().count()
+    completed_quests = QuestClaim.objects.select_related('quest').filter(user=target_user).order_by('-claimed_at')
+    favorites_count = FavoritePlace.objects.filter(user=target_user).count()
+    purchases = PurchaseHistory.objects.filter(user=target_user)[:20] if is_owner else []
+
+    ratio = (visited_count / total_spots) if total_spots > 0 else 0
+    if visited_count == 0:
+        explorer_rank = "🎒 Yeni Turist"
+    elif ratio >= 0.9:
+        explorer_rank = "👑 Şəhər Bələdçisi"
+    elif ratio >= 0.5:
+        explorer_rank = "🏛️ Tarix Ustası"
+    else:
+        explorer_rank = "🧭 Şəhər Kəşfiyyatçısı"
+
+    achievement_titles = _compute_user_titles(target_user)
+    active_title_text = _format_title_key(profile.active_title_key)
+
+    friend_status = "none"
+    friends_profiles = []
+    incoming_requests = []
+
+    if is_owner:
+        friend_ids = _get_friend_ids(target_user)
+        if friend_ids:
+            friends_profiles = list(
+                Profile.objects.select_related('user', 'active_frame').filter(user_id__in=friend_ids).order_by('nickname', 'user__username')
+            )
+        incoming_requests = list(
+            Friendship.objects.select_related('from_user', 'from_user__profile', 'from_user__profile__active_frame')
+            .filter(to_user=target_user, status='pending')
+        )
+    elif viewer_user.is_authenticated:
+        rel = Friendship.objects.filter(
+            Q(from_user=viewer_user, to_user=target_user)
+            | Q(from_user=target_user, to_user=viewer_user)
+        ).first()
+        if rel:
+            if rel.status == 'accepted':
+                friend_status = 'friends'
+            elif rel.from_user_id == viewer_user.id:
+                friend_status = 'sent'
+            else:
+                friend_status = 'received'
+
+    return {
+        'profile_user': target_user,
+        'is_owner': is_owner,
+        'wallet': wallet,
+        'profile': profile,
+        'user_theme_code': profile.active_theme.css_value if profile.active_theme else 'default',
+        'user_bg_css': profile.active_background.css_value if profile.active_background else '',
+        'user_avatar_url': profile.avatar.url if profile.avatar else '',
+        'user_frame_url': profile.active_frame.image.url if (profile.active_frame and profile.active_frame.image) else '',
+        'user_badge_text': active_title_text,
+        'explorer_rank': explorer_rank,
+        'achievement_titles': achievement_titles,
+        'friend_status': friend_status,
+        'friends_profiles': friends_profiles,
+        'incoming_requests': incoming_requests,
+        'visited_spots': visited_spots[:12],
+        'visited_count': visited_count,
+        'total_spots': total_spots,
+        'completed_quests': completed_quests[:12],
+        'completed_quests_count': completed_quests.count(),
+        'favorites_count': favorites_count,
+        'purchases': purchases,
+        'owned_frames': profile.owned_frames.all() if is_owner else [],
+        'owned_backgrounds': profile.owned_items.filter(item_type='background') if is_owner else [],
+        'owned_themes': profile.owned_items.filter(item_type='theme') if is_owner else [],
+    }
+
+
+@login_required
+def profile_page_view(request):
+    context = _build_profile_context(request.user, request.user)
+    return render(request, 'locations/profile.html', context)
+
+
+def public_profile_view(request, identifier):
+    clean = identifier.strip().lstrip('#').lstrip('@')
+    profile = (
+        Profile.objects
+        .select_related('user')
+        .filter(Q(public_id__iexact=clean) | Q(user__username__iexact=clean))
+        .first()
+    )
+    if profile:
+        target_user = profile.user
+    else:
+        target_user = get_object_or_404(User, username__iexact=clean)
+
+    context = _build_profile_context(target_user, request.user)
+    return render(request, 'locations/profile.html', context)
+
+
+# -----------------------------
+# İstifadəçi Axtarışı (ID, Nickname və ya Username)
+# -----------------------------
+def search_users_view(request):
+    q = request.GET.get('q', '').strip()
+    if len(q) < 1:
+        return JsonResponse({"users": []})
+
+    clean_q = q.lstrip('#').lstrip('@')
+    profiles = (
+        Profile.objects
+        .select_related('user', 'active_frame', 'active_badge', 'user__wallet')
+        .filter(
+            Q(public_id__icontains=clean_q)
+            | Q(nickname__icontains=clean_q)
+            | Q(user__username__icontains=clean_q)
+        )
+        .order_by('nickname', 'user__username')[:12]
+    )
+
+    results = []
+    for p in profiles:
+        wallet = getattr(p.user, 'wallet', None)
+        results.append({
+            "username": p.user.username,
+            "display_name": p.display_name,
+            "public_id": p.public_id,
+            "avatar_url": p.avatar.url if p.avatar else "",
+            "frame_url": p.active_frame.image.url if (p.active_frame and p.active_frame.image) else "",
+            "badge_text": _format_title_key(p.active_title_key),
+            "total_earned": wallet.total_earned if wallet else 0,
+            "profile_url": f"/locations/u/{p.public_id}/",
+        })
+    return JsonResponse({"users": results})

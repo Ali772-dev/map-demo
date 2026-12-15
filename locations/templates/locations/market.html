@@ -1,0 +1,497 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="az">
+<head>
+    <meta charset="UTF-8">
+    <title>Mağaza — GeoQuest</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --bg-page: #f1f5f9;
+            --surface: #ffffff;
+            --surface-soft: #f8fafc;
+            --text-main: #0f172a;
+            --text-muted: #64748b;
+            --border: rgba(15, 23, 42, 0.08);
+            --shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
+        }
+        body[data-theme="midnight"] {
+            --primary: #6366f1;
+            --primary-hover: #4f46e5;
+            --bg-page: #0b1120;
+            --surface: #111827;
+            --surface-soft: #1e293b;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --border: rgba(148, 163, 184, 0.18);
+            --shadow: 0 14px 36px rgba(0, 0, 0, 0.4);
+        }
+        body[data-theme="emerald"] { --primary: #059669; --primary-hover: #047857; }
+        body[data-theme="royal"] { --primary: #d97706; --primary-hover: #b45309; }
+        body[data-theme="rose"] { --primary: #e11d48; --primary-hover: #be123c; }
+
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-page);
+            color: var(--text-main);
+            min-height: 100vh;
+            transition: background 0.25s ease, color 0.25s ease;
+        }
+        .topbar {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            padding: 14px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+        .topbar-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .topbar-left h1 {
+            margin: 0;
+            font-size: 20px;
+            font-weight: 800;
+        }
+        .topbar-right {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .coin-pill {
+            background: linear-gradient(135deg, #fbbf24, #f59e0b);
+            color: #1e293b;
+            font-weight: 800;
+            font-size: 14px;
+            padding: 8px 16px;
+            border-radius: 999px;
+            box-shadow: 0 4px 12px rgba(245, 158, 11, 0.28);
+        }
+        .nav-btn {
+            text-decoration: none;
+            padding: 9px 15px;
+            border-radius: 999px;
+            font-size: 13.5px;
+            font-weight: 600;
+            color: var(--text-main);
+            background: var(--surface-soft);
+            border: 1px solid var(--border);
+            transition: transform 0.15s ease, background 0.2s ease;
+        }
+        .nav-btn:hover { transform: translateY(-1px); }
+        .nav-btn.primary {
+            background: var(--primary);
+            color: #ffffff;
+            border-color: var(--primary);
+        }
+
+        .container {
+            max-width: 1120px;
+            margin: 0 auto;
+            padding: 28px 20px 60px;
+        }
+        .hero-strip {
+            background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 60%, var(--primary) 100%);
+            color: #ffffff;
+            border-radius: 22px;
+            padding: 26px 28px;
+            margin-bottom: 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 16px;
+            box-shadow: var(--shadow);
+        }
+        .hero-strip h2 { margin: 0 0 6px; font-size: 24px; font-weight: 800; }
+        .hero-strip p { margin: 0; opacity: 0.88; font-size: 14px; }
+
+        .tabs {
+            display: flex;
+            gap: 10px;
+            overflow-x: auto;
+            margin-bottom: 22px;
+            padding-bottom: 4px;
+        }
+        .tab-btn {
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text-muted);
+            font-size: 14px;
+            font-weight: 700;
+            padding: 11px 18px;
+            border-radius: 999px;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: all 0.2s ease;
+        }
+        .tab-btn:hover { color: var(--text-main); }
+        .tab-btn.active {
+            background: var(--primary);
+            color: #ffffff;
+            border-color: var(--primary);
+            box-shadow: 0 6px 16px rgba(37, 99, 235, 0.25);
+        }
+
+        .shop-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(255px, 1fr));
+            gap: 18px;
+        }
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            box-shadow: var(--shadow);
+            transition: transform 0.2s ease, border-color 0.2s ease;
+        }
+        .card:hover { transform: translateY(-3px); }
+        .card.is-active {
+            border-color: #10b981;
+            box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25), var(--shadow);
+        }
+        .swatch {
+            width: 100%;
+            height: 110px;
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 38px;
+            color: #ffffff;
+            position: relative;
+            overflow: hidden;
+        }
+        .swatch img {
+            width: 82px;
+            height: 82px;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+        .frame-preview-stack {
+            position: relative;
+            width: 86px;
+            height: 86px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .frame-preview-avatar {
+            width: 72px !important;
+            height: 72px !important;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+        .frame-preview-ring {
+            position: absolute;
+            inset: 0;
+            width: 86px !important;
+            height: 86px !important;
+            pointer-events: none;
+        }
+        .card-title { font-size: 16px; font-weight: 800; }
+        .card-desc { font-size: 13px; color: var(--text-muted); line-height: 1.45; flex: 1; }
+        .card-footer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-top: 4px;
+            padding-top: 10px;
+            border-top: 1px solid var(--border);
+        }
+        .price-tag { font-size: 14px; font-weight: 800; color: #f59e0b; }
+        .action-btn {
+            padding: 9px 15px;
+            border: none;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.15s ease, opacity 0.2s ease;
+        }
+        .action-btn:active { transform: scale(0.97); }
+        .action-btn.buy { background: linear-gradient(135deg, #f59e0b, #d97706); color: #ffffff; }
+        .action-btn.equip { background: var(--primary); color: #ffffff; }
+        .action-btn.unequip { background: #10b981; color: #ffffff; }
+
+        .history-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .history-row {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 14px 18px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            box-shadow: var(--shadow);
+        }
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            z-index: 999;
+            background: #0f172a;
+            color: #ffffff;
+            padding: 13px 18px;
+            border-radius: 12px;
+            border-left: 4px solid #10b981;
+            font-size: 14px;
+            font-weight: 600;
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.3);
+            transition: opacity 0.3s ease;
+        }
+    </style>
+</head>
+<body data-theme="{{ user_theme_code|default:'default' }}">
+    <header class="topbar">
+        <div class="topbar-left">
+            <h1>🛒 GeoQuest Mağaza</h1>
+        </div>
+        <div class="topbar-right">
+            <span class="coin-pill">🪙 <span id="market-balance">{{ wallet.coins }}</span> Coin</span>
+            <a href="{% url 'locations:profile' %}" class="nav-btn">👤 Profilim</a>
+            <a href="{% url 'locations:map' %}" class="nav-btn primary">🗺️ Xəritəyə Qayıt</a>
+        </div>
+    </header>
+
+    <main class="container">
+        <section class="hero-strip">
+            <div>
+                <h2>Profilini Steam Tərzində Dizayn Et</h2>
+                <p>Qazandığın coinlərlə profil arxa planları, temalar və şəffaf çərçivələr al — ünvanlar isə yalnız məkanları ziyarət edərək qazanılır!</p>
+            </div>
+        </section>
+
+        <div class="tabs">
+            <button type="button" class="tab-btn active" data-tab="backgrounds" onclick="switchTab('backgrounds')">🌌 Arxa Planlar</button>
+            <button type="button" class="tab-btn" data-tab="themes" onclick="switchTab('themes')">🎨 Temalar</button>
+            <button type="button" class="tab-btn" data-tab="frames" onclick="switchTab('frames')">🖼️ Çərçivələr</button>
+            <button type="button" class="tab-btn" data-tab="purchases" onclick="switchTab('purchases')">🧾 Satın Alma Tarixçəsi</button>
+        </div>
+
+        <div id="market-content">
+            <p style="color: var(--text-muted);">Yüklənir...</p>
+        </div>
+    </main>
+
+    <script>
+        let shopData = null;
+        let activeTab = "backgrounds";
+
+        const THEME_SWATCHES = {
+            midnight: "linear-gradient(135deg, #0f172a, #4f46e5)",
+            emerald: "linear-gradient(135deg, #065f46, #10b981)",
+            royal: "linear-gradient(135deg, #78350f, #f59e0b)",
+            rose: "linear-gradient(135deg, #881337, #f43f5e)",
+        };
+
+        function getCookie(name) {
+            let val = null;
+            if (document.cookie) {
+                document.cookie.split(";").forEach(c => {
+                    c = c.trim();
+                    if (c.startsWith(name + "=")) val = decodeURIComponent(c.substring(name.length + 1));
+                });
+            }
+            return val;
+        }
+
+        function esc(str) {
+            return String(str || "")
+                .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+        }
+
+        function showToast(msg, isError = false) {
+            document.querySelectorAll(".toast").forEach(t => t.remove());
+            const div = document.createElement("div");
+            div.className = "toast";
+            div.style.borderLeftColor = isError ? "#ef4444" : "#10b981";
+            div.textContent = msg;
+            document.body.appendChild(div);
+            setTimeout(() => { div.style.opacity = "0"; setTimeout(() => div.remove(), 300); }, 3000);
+        }
+
+        function loadShop() {
+            fetch("/locations/shop/")
+                .then(r => r.json())
+                .then(data => {
+                    shopData = data;
+                    document.getElementById("market-balance").textContent = data.coins;
+                    renderTab();
+                });
+        }
+
+        function switchTab(tab) {
+            activeTab = tab;
+            document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+            renderTab();
+        }
+
+        function renderTab() {
+            const box = document.getElementById("market-content");
+            if (!shopData) return;
+
+            if (activeTab === "purchases") {
+                const list = shopData.purchases || [];
+                if (!list.length) {
+                    box.innerHTML = `<div class="card" style="text-align:center; padding:40px; color:var(--text-muted);">Hələ heç bir alış-veriş etməmisiniz.</div>`;
+                    return;
+                }
+                box.innerHTML = `<div class="history-list">${list.map(p => `
+                    <div class="history-row">
+                        <div>
+                            <div style="font-weight:700; font-size:15px;">${esc(p.item_name)}</div>
+                            <div style="font-size:12.5px; color:var(--text-muted);">${esc(p.item_type)} · ${esc(p.purchased_at)}</div>
+                        </div>
+                        <span class="price-tag">-🪙 ${p.price} Coin</span>
+                    </div>
+                `).join("")}</div>`;
+                return;
+            }
+
+            if (activeTab === "frames") {
+                const frames = shopData.frames || [];
+                if (!frames.length) {
+                    box.innerHTML = `<div class="card" style="text-align:center; padding:40px; color:var(--text-muted);">Hələ çərçivə əlavə edilməyib.</div>`;
+                    return;
+                }
+                box.innerHTML = `<div class="shop-grid">${frames.map(f => {
+                    let btn = `<button type="button" class="action-btn buy" onclick="buyFrame(${f.id})">🪙 Satın Al</button>`;
+                    if (f.active) btn = `<button type="button" class="action-btn unequip" onclick="equipItem('frame', null)">✅ Aktiv (Çıxar)</button>`;
+                    else if (f.owned) btn = `<button type="button" class="action-btn equip" onclick="equipItem('frame', ${f.id})">✨ Tətbiq Et</button>`;
+                    return `
+                        <div class="card ${f.active ? "is-active" : ""}">
+                            <div class="swatch" style="background: linear-gradient(135deg, #0f172a, #1e293b);">
+                                <div class="frame-preview-stack">
+                                    <img src="{{ user_avatar_url|default:'/static/locations/maps-and-flags.png' }}" alt="Avatar" class="frame-preview-avatar">
+                                    ${f.image_url ? `<img src="${esc(f.image_url)}" alt="${esc(f.name)}" class="frame-preview-ring">` : ""}
+                                </div>
+                            </div>
+                            <div class="card-title">${esc(f.name)}</div>
+                            <div class="card-desc">Avatarınızın ətrafında həm profil səhifəsində, həm də xəritədə görünür.</div>
+                            <div class="card-footer">
+                                <span class="price-tag">🪙 ${f.price} Coin</span>
+                                ${btn}
+                            </div>
+                        </div>
+                    `;
+                }).join("")}</div>`;
+                return;
+            }
+
+            const items = shopData[activeTab] || [];
+            box.innerHTML = `<div class="shop-grid">${items.map(it => {
+                let bg = it.css_value || "linear-gradient(135deg, #2563eb, #10b981)";
+                if (it.item_type === "theme") bg = THEME_SWATCHES[it.css_value] || bg;
+                else if (it.item_type === "badge") bg = `linear-gradient(135deg, ${it.css_value || '#2563eb'}, #0f172a)`;
+
+                let btn = `<button type="button" class="action-btn buy" onclick="buyShopItem(${it.id})">🪙 Satın Al</button>`;
+                if (it.active) btn = `<button type="button" class="action-btn unequip" onclick="equipItem('${it.item_type}', null)">✅ Aktiv (Çıxar)</button>`;
+                else if (it.owned) btn = `<button type="button" class="action-btn equip" onclick="equipItem('${it.item_type}', ${it.id})">✨ Tətbiq Et</button>`;
+
+                return `
+                    <div class="card ${it.active ? "is-active" : ""}">
+                        <div class="swatch" style="background:${esc(bg)};">${esc(it.preview_icon)}</div>
+                        <div class="card-title">${esc(it.name)}</div>
+                        <div class="card-desc">${esc(it.description)}</div>
+                        <div class="card-footer">
+                            <span class="price-tag">🪙 ${it.price} Coin</span>
+                            ${btn}
+                        </div>
+                    </div>
+                `;
+            }).join("")}</div>`;
+        }
+
+        function buyFrame(frameId) {
+            fetch(`/locations/buy-frame/${frameId}/`, {
+                method: "POST",
+                headers: {
+                    "X-CSRFToken": getCookie("csrftoken"),
+                    "X-Requested-With": "XMLHttpRequest",
+                    "Accept": "application/json",
+                },
+            })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.status === "ok") {
+                        showToast(data.message);
+                        loadShop();
+                    } else {
+                        showToast(data.message || "Xəta baş verdi!", true);
+                    }
+                })
+                .catch(() => showToast("Xəta baş verdi!", true));
+        }
+
+        function buyShopItem(itemId) {
+            fetch(`/locations/shop/buy/${itemId}/`, {
+                method: "POST",
+                headers: { "X-CSRFToken": getCookie("csrftoken") },
+            })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.status === "ok") {
+                        showToast(data.message);
+                        loadShop();
+                    } else {
+                        showToast(data.message || "Xəta baş verdi!", true);
+                    }
+                })
+                .catch(() => showToast("Xəta baş verdi!", true));
+        }
+
+        function equipItem(itemType, itemId) {
+            fetch("/locations/shop/equip/", {
+                method: "POST",
+                headers: {
+                    "X-CSRFToken": getCookie("csrftoken"),
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({ item_type: itemType, item_id: itemId }),
+            })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.status === "ok") {
+                        showToast(data.message);
+                        if (itemType === "theme") {
+                            document.body.setAttribute("data-theme", data.value || "default");
+                        }
+                        loadShop();
+                    } else {
+                        showToast(data.message || "Xəta baş verdi!", true);
+                    }
+                })
+                .catch(() => showToast("Xəta baş verdi!", true));
+        }
+
+        loadShop();
+    </script>
+</body>
+</html>

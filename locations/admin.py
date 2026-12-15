@@ -1,0 +1,99 @@
+from django.contrib import admin
+from .models import (
+    Place,
+    FavoritePlace,
+    SearchHistory,
+    CoinWallet,
+    Profile,
+    ProfileFrame,
+    ShopItem,
+    PurchaseHistory,
+    Coin,
+    CollectedCoin,
+    SpotVisit,
+    Quest,
+    QuestClaim,
+    Friendship,
+)
+
+
+@admin.register(CoinWallet)
+class CoinWalletAdmin(admin.ModelAdmin):
+    list_display = ('user', 'coins', 'total_earned', 'last_daily_checkin', 'last_arrival_reward')
+    search_fields = ('user__username', 'user__email')
+    ordering = ('-total_earned',)
+
+
+@admin.register(Profile)
+class ProfileAdmin(admin.ModelAdmin):
+    list_display = ('user', 'public_id', 'nickname', 'share_live_location', 'active_frame', 'active_background', 'active_theme')
+    search_fields = ('user__username', 'public_id', 'nickname')
+    list_filter = ('share_live_location', 'active_frame', 'active_theme', 'active_background')
+    filter_horizontal = ('owned_frames', 'owned_items')
+
+
+@admin.register(ProfileFrame)
+class ProfileFrameAdmin(admin.ModelAdmin):
+    list_display = ('name', 'price', 'image')
+    search_fields = ('name',)
+
+
+@admin.register(ShopItem)
+class ShopItemAdmin(admin.ModelAdmin):
+    list_display = ('name', 'item_type', 'price', 'preview_icon', 'is_active')
+    list_filter = ('item_type', 'is_active')
+    search_fields = ('name', 'code', 'description')
+
+
+@admin.register(PurchaseHistory)
+class PurchaseHistoryAdmin(admin.ModelAdmin):
+    list_display = ('user', 'item_type', 'item_name', 'price', 'purchased_at')
+    list_filter = ('item_type', 'purchased_at')
+    search_fields = ('user__username', 'item_name')
+    readonly_fields = ('purchased_at',)
+
+
+@admin.register(Coin)
+class CoinAdmin(admin.ModelAdmin):
+    list_display = ('name', 'category', 'amount', 'radius_meters', 'latitude', 'longitude')
+    list_filter = ('category',)
+    search_fields = ('name', 'address', 'description')
+
+
+@admin.register(CollectedCoin)
+class CollectedCoinAdmin(admin.ModelAdmin):
+    list_display = ('user', 'coin', 'collected_at')
+    list_filter = ('coin__category', 'collected_at')
+    search_fields = ('user__username', 'coin__name')
+
+
+@admin.register(SpotVisit)
+class SpotVisitAdmin(admin.ModelAdmin):
+    list_display = ('user', 'coin', 'visit_date', 'visited_at')
+    list_filter = ('coin__category', 'visit_date')
+    search_fields = ('user__username', 'coin__name')
+
+
+@admin.register(Quest)
+class QuestAdmin(admin.ModelAdmin):
+    list_display = ('title', 'period', 'quest_type', 'target_category', 'target_count', 'reward_coins', 'is_active')
+    list_filter = ('period', 'quest_type', 'is_active')
+
+
+@admin.register(QuestClaim)
+class QuestClaimAdmin(admin.ModelAdmin):
+    list_display = ('user', 'quest', 'period_key', 'claimed_at')
+    list_filter = ('quest__period', 'claimed_at')
+    search_fields = ('user__username', 'quest__title', 'period_key')
+
+
+@admin.register(Friendship)
+class FriendshipAdmin(admin.ModelAdmin):
+    list_display = ('from_user', 'to_user', 'status', 'created_at')
+    list_filter = ('status', 'created_at')
+    search_fields = ('from_user__username', 'to_user__username')
+
+
+admin.site.register(Place)
+admin.site.register(FavoritePlace)
+admin.site.register(SearchHistory)

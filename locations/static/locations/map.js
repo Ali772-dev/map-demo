@@ -65,6 +65,10 @@ function updateWalletUI(newBalance, totalEarned) {
     if (navCount && newBalance !== undefined) {
         navCount.textContent = newBalance;
     }
+    const mobileCount = document.getElementById("mobile-coin-count");
+    if (mobileCount && newBalance !== undefined) {
+        mobileCount.textContent = newBalance;
+    }
     const modalBalance = document.getElementById("modal-balance");
     if (modalBalance && newBalance !== undefined) {
         modalBalance.textContent = newBalance;
@@ -1342,14 +1346,16 @@ function smoothMoveMarker(marker, targetPos) {
 // DAILY & WEEKLY QUESTS
 // ================================
 function updateQuestBadgeUI(count) {
-    const dot = document.getElementById("quests-badge-dot");
-    if (!dot) return;
-    if (count > 0) {
-        dot.textContent = count;
-        dot.style.display = "inline-flex";
-    } else {
-        dot.style.display = "none";
-    }
+    ["quests-badge-dot", "mobile-quests-badge-dot"].forEach(id => {
+        const dot = document.getElementById(id);
+        if (!dot) return;
+        if (count > 0) {
+            dot.textContent = count;
+            dot.style.display = "inline-flex";
+        } else {
+            dot.style.display = "none";
+        }
+    });
 }
 
 function refreshQuestBadge() {

@@ -4,12 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <title>GeoQuest — İnteraktiv Xəritə</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <meta name="theme-color" content="#2563eb">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="manifest" href="{% static 'locations/manifest.json' %}">
-    <link rel="apple-touch-icon" href="{% static 'locations/icon-192.png' %}">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -31,11 +26,22 @@
         </script>
     {% endif %}
 
-    <!-- Üst Axtarış Paneli -->
-    <div class="search-bar-container">
-        <span class="search-icon">🔍</span>
-        <input type="text" id="place-search-input" placeholder="Məkan, restoran və ya tarixi yer axtar..." autocomplete="off">
-        <button type="button" id="search-clear-btn" class="search-clear-btn" title="Təmizlə">✕</button>
+    <!-- Üst Axtarış Paneli + Mobil Sürətli Düymələr -->
+    <div class="top-search-row">
+        <div class="search-bar-container">
+            <span class="search-icon">🔍</span>
+            <input type="text" id="place-search-input" placeholder="Məkan, restoran və ya tarixi yer axtar..." autocomplete="off">
+            <button type="button" id="search-clear-btn" class="search-clear-btn" title="Təmizlə">✕</button>
+        </div>
+        <div class="mobile-top-actions">
+            <button type="button" class="nav-icon-btn" onclick="openLeaderboard()" title="Sıralama">🏆</button>
+            {% if user.is_authenticated %}
+                <a href="{% url 'locations:favorites' %}" class="nav-icon-btn" title="Favoritlər">❤️</a>
+                <button type="button" class="coin-badge mobile-coin-pill" onclick="toggleModal('walletModal', 'walletOverlay')" title="Cüzdan">
+                    <span>🪙</span><span id="mobile-coin-count">{{ user.wallet.coins }}</span>
+                </button>
+            {% endif %}
+        </div>
     </div>
 
     <!-- Turistik Kateqoriya Filtrləri -->
@@ -267,46 +273,45 @@
     <!-- Xəritə -->
     <div id="map"></div>
 
-    <!-- Mobil Uygulama Alt Menü Barı -->
-    <nav class="mobile-bottom-nav" aria-label="Mobil naviqasiya">
-        <button type="button" class="mb-nav-item active" onclick="closeAllModals()">
-            <span class="mb-icon">🗺️</span>
-            <span>Xəritə</span>
+    <!-- Mobil Alt Tətbiq Menyusu (Yalnız Telefonlarda) -->
+    <nav class="mobile-bottom-nav" aria-label="Mobil Menyu">
+        <button type="button" class="mbn-item active" onclick="closeAllModals(); hideSidebar();">
+            <span class="mbn-icon">🗺️</span>
+            <span class="mbn-label">Xəritə</span>
         </button>
-        <button type="button" class="mb-nav-item" onclick="openExplorer()">
-            <span class="mb-icon">🧭</span>
-            <span>Kəşf Et</span>
+        <button type="button" class="mbn-item" onclick="openExplorer()">
+            <span class="mbn-icon">🧭</span>
+            <span class="mbn-label">Kəşf Et</span>
         </button>
         {% if user.is_authenticated %}
-            <button type="button" class="mb-nav-item" onclick="openQuests()">
-                <span class="mb-icon">🎯</span>
-                <span>Tapşırıq</span>
+            <button type="button" class="mbn-item mbn-relative" onclick="openQuests()">
+                <span class="mbn-icon">🎯</span>
+                <span id="mobile-quests-badge-dot" class="mbn-badge">0</span>
+                <span class="mbn-label">Tapşırıq</span>
             </button>
-            <a href="{% url 'locations:market' %}" class="mb-nav-item">
-                <span class="mb-icon">🛒</span>
-                <span>Mağaza</span>
+            <a href="{% url 'locations:market' %}" class="mbn-item">
+                <span class="mbn-icon">🛒</span>
+                <span class="mbn-label">Mağaza</span>
             </a>
-            <a href="{% url 'locations:profile' %}" class="mb-nav-item">
-                <span class="mb-icon">👤</span>
-                <span>Profil</span>
+            <a href="{% url 'locations:profile' %}" class="mbn-item">
+                <span class="mbn-icon">👤</span>
+                <span class="mbn-label">Profil</span>
             </a>
         {% else %}
-            <button type="button" class="mb-nav-item" onclick="openLeaderboard()">
-                <span class="mb-icon">🏆</span>
-                <span>Sıralama</span>
+            <button type="button" class="mbn-item" onclick="openLeaderboard()">
+                <span class="mbn-icon">🏆</span>
+                <span class="mbn-label">Sıralama</span>
             </button>
-            <a href="{% url 'locations:login' %}" class="mb-nav-item">
-                <span class="mb-icon">🔑</span>
-                <span>Daxil ol</span>
+            <a href="{% url 'locations:login' %}" class="mbn-item">
+                <span class="mbn-icon">🔑</span>
+                <span class="mbn-label">Daxil ol</span>
+            </a>
+            <a href="{% url 'locations:register' %}" class="mbn-item">
+                <span class="mbn-icon">✨</span>
+                <span class="mbn-label">Qeydiyyat</span>
             </a>
         {% endif %}
     </nav>
-
-    <script>
-        if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register("{% static 'locations/sw.js' %}").catch(() => {});
-        }
-    </script>
 
     <script>
         const isUserAuthenticated = {{ user.is_authenticated|yesno:"true,false" }};

@@ -1605,33 +1605,141 @@ body[data-theme="rose"] {
 
 
 /* ================================
-   MOBILE APP BOTTOM NAVIGATION BAR
+   MOBILE-FIRST NATIVE APP LAYOUT
 ================================ */
+.mobile-top-actions {
+    display: none;
+}
+
 .mobile-bottom-nav {
     display: none;
 }
 
 @media (max-width: 768px) {
-    .mobile-bottom-nav {
+    /* Masaüstü navbar-ı mobildə gizlət (alt menyuda və üst bar-da daha səliqəli yerləşir) */
+    .navbar {
+        display: none !important;
+    }
+
+    .top-search-row {
         position: fixed;
-        bottom: 0;
+        top: 10px;
+        left: 10px;
+        right: 10px;
+        z-index: 1000;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .top-search-row .search-bar-container {
+        position: static;
+        flex: 1;
+        min-width: 0;
+        width: auto;
+        max-width: none;
+        padding: 4px 10px;
+        height: 44px;
+    }
+
+    .top-search-row #place-search-input {
+        font-size: 13.5px;
+    }
+
+    .mobile-top-actions {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        flex-shrink: 0;
+    }
+
+    .mobile-top-actions .nav-icon-btn {
+        width: 38px;
+        height: 38px;
+        background: var(--surface);
+        backdrop-filter: blur(12px);
+        border: 1px solid var(--border);
+        box-shadow: var(--shadow-sm);
+        font-size: 15px;
+    }
+
+    .mobile-coin-pill {
+        height: 38px;
+        padding: 0 10px;
+        font-size: 12.5px;
+        gap: 4px;
+    }
+
+    /* Kateqoriya filtrləri axtarışın düz altında, tək səliqəli sətir */
+    .category-chips {
+        top: 62px !important;
+        left: 10px !important;
+        right: 10px !important;
+        gap: 6px;
+    }
+
+    .cat-chip {
+        padding: 6px 11px;
+        font-size: 12px;
+    }
+
+    /* Alt-sağ üzən düymələr alt menyunun üstündə */
+    .fab-group {
+        bottom: 84px !important;
+        right: 12px !important;
+        gap: 8px;
+    }
+
+    .fab-btn {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        font-size: 18px;
+    }
+
+    /* Yan panel mobildə alt-sheet kimi açılır */
+    #sidebar {
+        top: auto !important;
+        left: 8px !important;
+        right: 8px !important;
+        bottom: 74px !important;
+        width: auto !important;
+        max-width: none !important;
+        max-height: 58vh;
+        border-radius: 22px;
+        padding: 16px;
+    }
+
+    /* Modallar mobildə ekrana tam uyğun */
+    .modal-card {
+        width: calc(100vw - 20px) !important;
+        max-height: 78vh;
+        padding: 18px;
+        border-radius: 20px;
+    }
+
+    /* Native Tətbiq Alt Menyusu */
+    .mobile-bottom-nav {
+        display: flex;
+        position: fixed;
         left: 0;
         right: 0;
-        height: 64px;
+        bottom: 0;
+        z-index: 1200;
+        height: calc(64px + env(safe-area-inset-bottom, 0px));
+        padding-bottom: env(safe-area-inset-bottom, 0px);
         background: var(--surface);
         backdrop-filter: blur(18px);
         -webkit-backdrop-filter: blur(18px);
         border-top: 1px solid var(--border);
-        box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.14);
-        z-index: 1200;
-        display: flex;
+        box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.08);
         align-items: center;
         justify-content: space-around;
-        padding-bottom: env(safe-area-inset-bottom, 0px);
     }
 
-    .mb-nav-item {
+    .mbn-item {
         flex: 1;
+        height: 100%;
         border: none;
         background: transparent;
         color: var(--text-muted);
@@ -1641,27 +1749,50 @@ body[data-theme="rose"] {
         align-items: center;
         justify-content: center;
         gap: 3px;
-        font-size: 11px;
-        font-weight: 700;
         cursor: pointer;
-        padding: 6px 2px;
+        font-family: inherit;
+        padding: 4px 2px;
+        transition: color 0.15s ease, transform 0.12s ease;
     }
 
-    .mb-nav-item .mb-icon {
+    .mbn-item:active {
+        transform: scale(0.93);
+    }
+
+    .mbn-item.active {
+        color: var(--primary);
+    }
+
+    .mbn-icon {
         font-size: 20px;
         line-height: 1;
     }
 
-    .mb-nav-item:active,
-    .mb-nav-item.active {
-        color: var(--primary);
+    .mbn-label {
+        font-size: 11px;
+        font-weight: 700;
+        white-space: nowrap;
     }
 
-    .fab-group {
-        bottom: 78px !important;
+    .mbn-relative {
+        position: relative;
     }
 
-    #sidebar {
-        bottom: 74px !important;
+    .mbn-badge {
+        position: absolute;
+        top: 6px;
+        right: calc(50% - 18px);
+        min-width: 17px;
+        height: 17px;
+        padding: 0 4px;
+        border-radius: 999px;
+        background: #ef4444;
+        color: #ffffff;
+        font-size: 10px;
+        font-weight: 800;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        border: 2px solid #ffffff;
     }
 }

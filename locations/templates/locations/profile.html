@@ -399,6 +399,9 @@
             {% endif %}
             {% if user.is_authenticated %}
                 <a href="{% url 'locations:market' %}" class="nav-pill accent">🛒 Mağaza</a>
+                {% if is_owner %}
+                    <a href="{% url 'locations:logout' %}" class="nav-pill" style="background:rgba(239,68,68,0.75);">🚪 Çıxış</a>
+                {% endif %}
             {% endif %}
         </div>
     </div>

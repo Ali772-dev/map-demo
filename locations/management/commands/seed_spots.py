@@ -103,6 +103,36 @@ TOURIST_SPOTS = [
         "amount": 25,
         "radius_meters": 40,
     },
+    {
+        "name": "Zəfər meydanı (Xankəndi)",
+        "category": "landmark",
+        "description": "Xankəndi şəhərinin mərkəzi meydanı — 2023-cü ildə Azərbaycanın Dövlət Bayrağının ucaldıldığı və Zəfər paradının keçirildiyi rəmzi məkan.",
+        "address": "Zəfər meydanı, Xankəndi",
+        "latitude": 39.81613,
+        "longitude": 46.74784,
+        "amount": 50,
+        "radius_meters": 90,
+    },
+    {
+        "name": "Qarabağ Universiteti",
+        "category": "historical",
+        "description": "Xankəndi şəhərində fəaliyyət göstərən Qarabağ Universiteti və yenilənmiş tələbə şəhərciyi.",
+        "address": "Qarabağ Universiteti, Xankəndi",
+        "latitude": 39.82496,
+        "longitude": 46.76205,
+        "amount": 45,
+        "radius_meters": 90,
+    },
+    {
+        "name": "Xankəndi şəhər stadionu",
+        "category": "landmark",
+        "description": "Xankəndi şəhərinin mərkəzində yerləşən yenilənmiş şəhər stadionu.",
+        "address": "Xankəndi şəhər stadionu, Xankəndi",
+        "latitude": 39.82112,
+        "longitude": 46.75315,
+        "amount": 35,
+        "radius_meters": 90,
+    },
 ]
 
 

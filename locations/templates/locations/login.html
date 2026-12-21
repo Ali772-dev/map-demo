@@ -3,152 +3,299 @@
 <html lang="az">
 <head>
     <meta charset="UTF-8">
-    <title>Daxil Ol — GeoQuest</title>
+    <title>Daxil ol — GeoQuest</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'locations/geoquest-ui.css' %}?v=unslop2">
     <style>
-        * { box-sizing: border-box; }
-        body {
+        body.auth-body {
             margin: 0;
             min-height: 100vh;
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #2563eb 100%);
+            font-family: var(--gq-font-sans);
+            background-color: var(--gq-canvas);
+            color: var(--gq-text);
             display: flex;
-            justify-content: center;
-            align-items: center;
-            padding: 20px;
+            flex-direction: column;
+            overflow-x: hidden;
         }
+        .auth-shell {
+            flex: 1;
+            width: 100%;
+            max-width: 1120px;
+            margin: 0 auto;
+            padding: 40px 24px;
+            display: grid;
+            grid-template-columns: 1.15fr 0.85fr;
+            gap: 64px;
+            align-items: center;
+        }
+        .auth-left {
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+        .auth-headline {
+            margin: 0;
+            font-size: clamp(32px, 4vw, 48px);
+            font-weight: 500;
+            line-height: 1.08;
+            letter-spacing: -0.025em;
+            color: var(--gq-text);
+            max-width: 520px;
+        }
+        .auth-sub {
+            margin: 0;
+            font-size: 16px;
+            line-height: 1.55;
+            color: var(--gq-text-secondary);
+            max-width: 460px;
+        }
+        /* Real product moment: quiet cartographic landmark log */
+        .auth-log {
+            margin-top: 8px;
+            background: var(--gq-card);
+            border: 1px solid var(--gq-border);
+            border-radius: var(--gq-radius-md);
+            overflow: hidden;
+            max-width: 480px;
+        }
+        .auth-log-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--gq-border);
+            font-size: 12px;
+            color: var(--gq-text-muted);
+        }
+        .auth-log-row {
+            display: grid;
+            grid-template-columns: 1fr auto auto;
+            align-items: center;
+            gap: 16px;
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--gq-border);
+            font-size: 13px;
+        }
+        .auth-log-row:last-child {
+            border-bottom: none;
+        }
+        .auth-log-name {
+            color: var(--gq-text);
+            font-weight: 500;
+        }
+        .auth-log-coord {
+            font-family: var(--gq-font-mono);
+            font-variant-numeric: tabular-nums;
+            font-size: 12px;
+            color: var(--gq-text-muted);
+        }
+        .auth-log-reward {
+            font-family: var(--gq-font-mono);
+            font-variant-numeric: tabular-nums;
+            font-size: 12px;
+            color: var(--gq-accent);
+            text-align: right;
+            min-width: 60px;
+        }
+
         .auth-card {
             width: 100%;
             max-width: 400px;
-            background: rgba(255, 255, 255, 0.96);
-            backdrop-filter: blur(12px);
-            padding: 36px 30px;
-            border-radius: 22px;
-            box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+            margin-left: auto;
+            background: var(--gq-card);
+            padding: 32px;
+            border-radius: var(--gq-radius-lg);
+            border: 1px solid var(--gq-border);
         }
-        .brand {
-            text-align: center;
+        .auth-card-head {
             margin-bottom: 24px;
         }
-        .brand-badge {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            width: 54px;
-            height: 54px;
-            border-radius: 16px;
-            background: linear-gradient(135deg, #2563eb, #10b981);
-            font-size: 26px;
-            margin-bottom: 12px;
-            box-shadow: 0 10px 24px rgba(37, 99, 235, 0.3);
-        }
-        .brand h2 {
+        .auth-card-head h2 {
             margin: 0 0 6px;
             font-size: 22px;
-            font-weight: 800;
-            color: #0f172a;
+            font-weight: 500;
+            line-height: 1.2;
+            letter-spacing: -0.015em;
+            color: var(--gq-text);
         }
-        .brand p {
+        .auth-card-head p {
             margin: 0;
-            font-size: 13.5px;
-            color: #64748b;
+            font-size: 14px;
+            color: var(--gq-text-secondary);
         }
         .error-message {
-            background: #fef2f2;
-            color: #dc2626;
-            border: 1px solid #fecaca;
+            background: rgba(229, 72, 77, 0.1);
+            color: #f3a6a8;
+            border: 1px solid rgba(229, 72, 77, 0.28);
             padding: 10px 12px;
-            border-radius: 10px;
+            border-radius: var(--gq-radius-sm);
             margin-bottom: 16px;
-            font-size: 13.5px;
-            font-weight: 500;
+            font-size: 13px;
         }
         .field {
             margin-bottom: 16px;
         }
         .field label {
             display: block;
-            font-size: 12.5px;
-            font-weight: 600;
-            color: #475569;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--gq-text-secondary);
             margin-bottom: 6px;
         }
         .field input {
             width: 100%;
-            padding: 12px 14px;
-            border: 1px solid #cbd5e1;
-            border-radius: 12px;
+            height: 40px;
+            padding: 0 12px;
+            border: 1px solid var(--gq-border-strong);
+            border-radius: var(--gq-radius-sm);
+            background: var(--gq-raised);
+            color: var(--gq-text);
             font-size: 14px;
-            transition: border-color 0.2s, box-shadow 0.2s;
+            font-family: inherit;
+            transition: border-color 140ms var(--gq-ease), background-color 140ms var(--gq-ease);
+        }
+        .field input::placeholder {
+            color: var(--gq-text-muted);
         }
         .field input:focus {
-            border-color: #2563eb;
+            border-color: var(--gq-accent);
+            background: var(--gq-deep);
             outline: none;
-            box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.14);
         }
         .submit-btn {
             width: 100%;
-            padding: 13px;
-            background: #2563eb;
-            color: #ffffff;
+            height: 44px;
+            margin-top: 8px;
+            background: var(--gq-text);
+            color: var(--gq-canvas);
             border: none;
-            border-radius: 12px;
-            font-size: 15px;
-            font-weight: 700;
+            border-radius: var(--gq-radius-sm);
+            font-size: 14px;
+            font-weight: 500;
+            font-family: inherit;
             cursor: pointer;
-            margin-top: 4px;
-            box-shadow: 0 8px 20px rgba(37, 99, 235, 0.28);
-            transition: background 0.2s, transform 0.15s;
+            transition: background-color 140ms var(--gq-ease), transform 120ms var(--gq-ease);
         }
-        .submit-btn:hover { background: #1d4ed8; transform: translateY(-1px); }
+        .submit-btn:hover {
+            background: #ffffff;
+        }
+        .submit-btn:active {
+            transform: scale(0.98);
+        }
         .auth-footer {
             margin-top: 20px;
-            text-align: center;
-            font-size: 13.5px;
-            color: #64748b;
+            padding-top: 16px;
+            border-top: 1px solid var(--gq-border);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            font-size: 13px;
+            color: var(--gq-text-secondary);
         }
         .auth-footer a {
-            color: #2563eb;
-            font-weight: 600;
+            color: var(--gq-text);
+            font-weight: 500;
             text-decoration: none;
         }
-        .auth-footer a:hover { text-decoration: underline; }
+        .auth-footer a:hover {
+            text-decoration: underline;
+        }
+        .auth-back-link {
+            color: var(--gq-text-muted) !important;
+            font-weight: 400 !important;
+        }
+        @media (max-width: 880px) {
+            .auth-shell {
+                grid-template-columns: 1fr;
+                gap: 32px;
+                padding: 24px 16px 40px;
+            }
+            .auth-card {
+                margin: 0;
+                max-width: none;
+                padding: 24px;
+            }
+            .auth-log-coord {
+                display: none;
+            }
+        }
     </style>
 </head>
-<body>
-    <div class="auth-card">
-        <div class="brand">
-            <div class="brand-badge">🗺️</div>
-            <h2>Xoş Gəldiniz</h2>
-            <p>Coin toplamağa və kəşf etməyə davam edin</p>
-        </div>
+<body class="auth-body">
+    <main class="auth-shell">
+        <section class="auth-left">
+            <a href="{% url 'locations:map' %}" class="gq-brand">
+                <span class="gq-brand-mark" aria-hidden="true">
+                    <svg class="gq-ico" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="9"></circle>
+                        <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+                    </svg>
+                </span>
+                <span>GeoQuest</span>
+            </a>
 
-        {% if messages %}
-            {% for message in messages %}
-                <div class="error-message">{{ message }}</div>
-            {% endfor %}
-        {% endif %}
+            <h1 class="auth-headline">Bakı məkanlarını gəz, ziyarətlərini qeydə al</h1>
 
-        <form method="POST">
-            {% csrf_token %}
-            <div class="field">
-                <label for="username">İstifadəçi adı</label>
-                <input id="username" type="text" name="username" placeholder="İstifadəçi adınız" required>
+            <p class="auth-sub">
+                Tarixi abidələrə, parklara və restoranlara marşrut qur, çatdıqda coin topla və kəşfiyyatçı profilini böyüt.
+            </p>
+
+            <div class="auth-log" aria-label="Nümunə turistik məkanlar">
+                <div class="auth-log-head">
+                    <span>Aktiv məkanlar</span>
+                    <span class="gq-mono">Bakı · 40.4093° N</span>
+                </div>
+                <div class="auth-log-row">
+                    <span class="auth-log-name">Qız Qalası</span>
+                    <span class="auth-log-coord">40.3661, 49.8372</span>
+                    <span class="auth-log-reward">+25 Coin</span>
+                </div>
+                <div class="auth-log-row">
+                    <span class="auth-log-name">Şirvanşahlar Sarayı</span>
+                    <span class="auth-log-coord">40.3662, 49.8336</span>
+                    <span class="auth-log-reward">+25 Coin</span>
+                </div>
+                <div class="auth-log-row">
+                    <span class="auth-log-name">Dağüstü Park</span>
+                    <span class="auth-log-coord">40.3589, 49.8315</span>
+                    <span class="auth-log-reward">+15 Coin</span>
+                </div>
             </div>
-            <div class="field">
-                <label for="password">Şifrə</label>
-                <input id="password" type="password" name="password" placeholder="••••••••" required>
-            </div>
-            <button type="submit" class="submit-btn">Daxil ol</button>
-        </form>
+        </section>
 
-        <div class="auth-footer">
-            Hesabınız yoxdur? <a href="{% url 'locations:register' %}">Qeydiyyatdan keçin</a><br>
-            <a href="{% url 'locations:map' %}" style="display:inline-block; margin-top:10px; color:#64748b;">← Xəritəyə qayıt</a>
-        </div>
-    </div>
+        <section class="auth-card">
+            <div class="auth-card-head">
+                <h2>GeoQuest-ə daxil ol</h2>
+                <p>Ziyarətlərinizə və cüzdanınıza davam edin</p>
+            </div>
+
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="error-message">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+
+            <form method="POST">
+                {% csrf_token %}
+                <div class="field">
+                    <label for="username">İstifadəçi adı</label>
+                    <input id="username" type="text" name="username" placeholder="istifadəçi adı" required>
+                </div>
+                <div class="field">
+                    <label for="password">Şifrə</label>
+                    <input id="password" type="password" name="password" placeholder="••••••••" required>
+                </div>
+                <button type="submit" class="submit-btn">Daxil ol</button>
+            </form>
+
+            <div class="auth-footer">
+                <div>Hesabınız yoxdur? <a href="{% url 'locations:register' %}">Qeydiyyatdan keçin</a></div>
+                <a href="{% url 'locations:map' %}" class="auth-back-link">Xəritəyə qayıt</a>
+            </div>
+        </section>
+    </main>
 </body>
 </html>

@@ -1,0 +1,63 @@
+<footer class="gq-footer">
+    <div class="gq-footer-inner">
+        <div class="gq-footer-grid">
+            <div class="gq-footer-brand-col">
+                <a href="{% url 'locations:map' %}" class="gq-brand">
+                    <span class="gq-brand-mark" aria-hidden="true">
+                        <svg class="gq-ico" viewBox="0 0 24 24">
+                            <circle cx="12" cy="12" r="9"></circle>
+                            <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+                        </svg>
+                    </span>
+                    <span>GeoQuest</span>
+                </a>
+                <p class="gq-footer-desc">
+                    Bakı üzrə turistik məkanları xəritədə izləyin, ziyarətləri qeydə alın və profilinizi fərdiləşdirin.
+                </p>
+                <div class="gq-status-line" role="status">
+                    <span class="gq-status-dot" aria-hidden="true"></span>
+                    <span>40.4093° N, 49.8671° E · Aktiv</span>
+                </div>
+            </div>
+
+            <nav aria-label="Kəşfiyyat">
+                <h4 class="gq-footer-col-title">Kəşfiyyat</h4>
+                <ul class="gq-footer-links">
+                    <li><a href="{% url 'locations:map' %}">İnteraktiv xəritə</a></li>
+                    <li><a href="{% url 'locations:favorites' %}">Seçilmiş yerlər</a></li>
+                    <li><a href="{% url 'locations:market' %}">Mağaza</a></li>
+                </ul>
+            </nav>
+
+            <nav aria-label="Hesab">
+                <h4 class="gq-footer-col-title">Hesab</h4>
+                <ul class="gq-footer-links">
+                    {% if user.is_authenticated %}
+                        <li><a href="{% url 'locations:profile' %}">Profil</a></li>
+                        <li><a href="{% url 'locations:logout' %}">Çıxış</a></li>
+                    {% else %}
+                        <li><a href="{% url 'locations:login' %}">Daxil ol</a></li>
+                        <li><a href="{% url 'locations:register' %}">Qeydiyyat</a></li>
+                    {% endif %}
+                </ul>
+            </nav>
+
+            <nav aria-label="Sistem">
+                <h4 class="gq-footer-col-title">Sistem</h4>
+                <ul class="gq-footer-links">
+                    <li><a href="{% url 'locations:map' %}">Mobil PWA</a></li>
+                    <li><a href="{% url 'locations:market' %}">Çərçivələr və temalar</a></li>
+                    <li><a href="{% url 'locations:profile' %}">Nailiyyət ünvanları</a></li>
+                </ul>
+            </nav>
+        </div>
+
+        <div class="gq-footer-bottom">
+            <div class="gq-footer-meta">
+                <span>GeoQuest · 2026</span>
+                <span>Bakı, Azərbaycan</span>
+            </div>
+            <a href="#top" class="gq-btn-text">Yuxarı</a>
+        </div>
+    </div>
+</footer>

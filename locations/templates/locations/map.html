@@ -3,12 +3,12 @@
 <html lang="az">
 <head>
     <meta charset="UTF-8">
-    <title>GeoQuest — İnteraktiv Xəritə</title>
+    <title>GeoQuest — İnteraktiv xəritə</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'locations/map.css' %}">
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'locations/map.css' %}?v=unslop2">
 </head>
 <body data-theme="{{ user_theme_code|default:'default' }}">
     <!-- Bildirişlər -->
@@ -29,16 +29,24 @@
     <!-- Üst Axtarış Paneli + Mobil Sürətli Düymələr -->
     <div class="top-search-row">
         <div class="search-bar-container">
-            <span class="search-icon">🔍</span>
-            <input type="text" id="place-search-input" placeholder="Məkan, restoran və ya tarixi yer axtar..." autocomplete="off">
-            <button type="button" id="search-clear-btn" class="search-clear-btn" title="Təmizlə">✕</button>
+            <span class="search-icon" aria-hidden="true">
+                <svg class="ui-ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            </span>
+            <input type="text" id="place-search-input" placeholder="Məkan axtar" autocomplete="off">
+            <button type="button" id="search-clear-btn" class="search-clear-btn" title="Təmizlə" aria-label="Təmizlə">
+                <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
         </div>
         <div class="mobile-top-actions">
-            <button type="button" class="nav-icon-btn" onclick="openLeaderboard()" title="Sıralama">🏆</button>
+            <button type="button" class="nav-icon-btn" onclick="openLeaderboard()" title="Sıralama" aria-label="Sıralama">
+                <svg class="ui-ico" viewBox="0 0 24 24"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path><path d="M4 22h16"></path><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path></svg>
+            </button>
             {% if user.is_authenticated %}
-                <a href="{% url 'locations:favorites' %}" class="nav-icon-btn" title="Favoritlər">❤️</a>
+                <a href="{% url 'locations:favorites' %}" class="nav-icon-btn" title="Favoritlər" aria-label="Favoritlər">
+                    <svg class="ui-ico" viewBox="0 0 24 24"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path></svg>
+                </a>
                 <button type="button" class="coin-badge mobile-coin-pill" onclick="toggleModal('walletModal', 'walletOverlay')" title="Cüzdan">
-                    <span>🪙</span><span id="mobile-coin-count">{{ user.wallet.coins }}</span>
+                    <span class="coin-dot" aria-hidden="true"></span><span id="mobile-coin-count">{{ user.wallet.coins }}</span>
                 </button>
             {% endif %}
         </div>
@@ -46,30 +54,39 @@
 
     <!-- Turistik Kateqoriya Filtrləri -->
     <div class="category-chips" id="category-chips">
-        <button type="button" class="cat-chip active" data-category="all">✨ Hamısı</button>
-        <button type="button" class="cat-chip" data-category="historical">🏛️ Tarixi</button>
-        <button type="button" class="cat-chip" data-category="restaurant">🍽️ Restoranlar</button>
-        <button type="button" class="cat-chip" data-category="landmark">📸 Görməli Yerlər</button>
-        <button type="button" class="cat-chip" data-category="park">🌿 Parklar</button>
+        <button type="button" class="cat-chip active" data-category="all">Hamısı</button>
+        <button type="button" class="cat-chip" data-category="historical">Tarixi</button>
+        <button type="button" class="cat-chip" data-category="restaurant">Restoranlar</button>
+        <button type="button" class="cat-chip" data-category="landmark">Görməli yerlər</button>
+        <button type="button" class="cat-chip" data-category="park">Parklar</button>
     </div>
 
     <!-- Üst Sağ Navbar HUD -->
-    <nav class="navbar">
-        <button type="button" class="nav-pill-link nav-pill-primary" onclick="openExplorer()" title="Şəhəri Kəşf Et">🧭 Kəşf Et</button>
-        <button type="button" class="nav-icon-btn" onclick="openLeaderboard()" title="Liderlik Cədvəli">🏆</button>
+    <nav class="navbar" aria-label="Xəritə menyusu">
+        <button type="button" class="nav-pill-link nav-pill-primary" onclick="openExplorer()" title="Şəhəri kəşf et">
+            <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon></svg>
+            <span>Kəşf et</span>
+        </button>
+        <button type="button" class="nav-icon-btn" onclick="openLeaderboard()" title="Liderlik cədvəli" aria-label="Liderlik cədvəli">
+            <svg class="ui-ico" viewBox="0 0 24 24"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path><path d="M4 22h16"></path><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path></svg>
+        </button>
 
         {% if user.is_authenticated %}
-            <a href="{% url 'locations:market' %}" class="nav-icon-btn" title="Mağaza (Arxa plan, Tema, Çərçivə)">🛒</a>
-            <button type="button" class="nav-icon-btn nav-btn-relative" onclick="openQuests()" title="Günlük & Həftəlik Tapşırıqlar">
-                🎯
+            <a href="{% url 'locations:market' %}" class="nav-icon-btn" title="Mağaza" aria-label="Mağaza">
+                <svg class="ui-ico" viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"></path><line x1="3" y1="6" x2="21" y2="6"></line><path d="M16 10a4 4 0 0 1-8 0"></path></svg>
+            </a>
+            <button type="button" class="nav-icon-btn nav-btn-relative" onclick="openQuests()" title="Tapşırıqlar" aria-label="Tapşırıqlar">
+                <svg class="ui-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1"></circle></svg>
                 <span id="quests-badge-dot" class="nav-badge-dot">0</span>
             </button>
-            <a href="{% url 'locations:favorites' %}" class="nav-icon-btn" title="Seçilmiş yerlər">❤️</a>
+            <a href="{% url 'locations:favorites' %}" class="nav-icon-btn" title="Seçilmiş yerlər" aria-label="Seçilmiş yerlər">
+                <svg class="ui-ico" viewBox="0 0 24 24"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path></svg>
+            </a>
             <button type="button" class="coin-badge" onclick="toggleModal('walletModal', 'walletOverlay')" title="Cüzdan detalları">
-                <span>🪙</span>
+                <span class="coin-dot" aria-hidden="true"></span>
                 <span id="navbar-coin-count">{{ user.wallet.coins }}</span> Coin
             </button>
-            <div class="nav-avatar-wrap" onclick="toggleModal('profileModal', 'profileOverlay')" title="Profil & Çərçivə Mağazası">
+            <div class="nav-avatar-wrap" onclick="toggleModal('profileModal', 'profileOverlay')" title="Profil">
                 <img src="{{ user_avatar_url }}" alt="{{ user.username }}" class="navbar-profile-trigger">
                 {% if user_frame_url %}
                     <div class="nav-frame-overlay" style="background-image: url('{{ user_frame_url }}');"></div>
@@ -85,17 +102,23 @@
     <!-- Aşağı Sağ Üzən Düymələr -->
     <div class="fab-group">
         {% if user.is_authenticated %}
-            <button id="toggle-live-loc-btn" class="fab-btn {% if user_share_live_location %}active{% endif %}" title="{% if user_share_live_location %}Canlı konumunuz AÇIQDIR (Qapatmaq üçün klikləyin){% else %}Canlı konumunuz QAPALIDIR (Dostlarla paylaşmaq üçün klikləyin){% endif %}">📡</button>
-            <button id="nearby-players-btn" class="fab-btn" title="Canlı konumu açıq dostları göstər/gizlət">👥</button>
+            <button id="toggle-live-loc-btn" class="fab-btn {% if user_share_live_location %}active{% endif %}" title="{% if user_share_live_location %}Canlı konumunuz açıqdır{% else %}Canlı konumunuz qapalıdır{% endif %}" aria-label="Canlı konum">
+                <svg class="ui-ico" viewBox="0 0 24 24"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"></path><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"></path><circle cx="12" cy="12" r="2"></circle><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"></path><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"></path></svg>
+            </button>
+            <button id="nearby-players-btn" class="fab-btn" title="Yaxındakı dostları göstər" aria-label="Dostlar">
+                <svg class="ui-ico" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+            </button>
         {% endif %}
-        <button id="my-location-btn" class="fab-btn" title="Mənim mövqeyim">
-            <img src="{% static 'locations/maps-and-flags.png' %}" alt="Mənim mövqeyim">
+        <button id="my-location-btn" class="fab-btn" title="Mənim mövqeyim" aria-label="Mənim mövqeyim">
+            <svg class="ui-ico" viewBox="0 0 24 24"><line x1="2" y1="12" x2="5" y2="12"></line><line x1="19" y1="12" x2="22" y2="12"></line><line x1="12" y1="2" x2="12" y2="5"></line><line x1="12" y1="19" x2="12" y2="22"></line><circle cx="12" cy="12" r="7"></circle><circle cx="12" cy="12" r="2"></circle></svg>
         </button>
     </div>
 
     <!-- Məkan Detalları Yan Paneli -->
     <aside id="sidebar">
-        <button type="button" class="close-btn" onclick="hideSidebar()" title="Bağla">✕</button>
+        <button type="button" class="close-btn" onclick="hideSidebar()" title="Bağla" aria-label="Bağla">
+            <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
         <div id="sidebar-content">
             <div id="place-photos"></div>
             <div id="spot-badges" class="spot-badges-row" style="display:none;"></div>
@@ -108,21 +131,21 @@
             </div>
 
             <div class="sidebar-actions">
-                <button type="button" id="sidebar-checkin-btn" class="btn btn-checkin" style="display:none;">🪙 Ziyarət Et & Coin Al</button>
-                <button type="button" id="sidebar-favorite-btn" class="btn btn-favorite">❤️ Favoritə əlavə et</button>
+                <button type="button" id="sidebar-checkin-btn" class="btn btn-checkin" style="display:none;">Ziyarət et və coin al</button>
+                <button type="button" id="sidebar-favorite-btn" class="btn btn-favorite">Favoritə əlavə et</button>
                 <div class="route-mode-tabs">
-                    <button type="button" class="route-mode-btn active" data-mode="DRIVING">🚗 Avtomobil</button>
-                    <button type="button" class="route-mode-btn" data-mode="WALKING">🚶 Piyada</button>
+                    <button type="button" class="route-mode-btn active" data-mode="DRIVING">Avtomobil</button>
+                    <button type="button" class="route-mode-btn" data-mode="WALKING">Piyada</button>
                 </div>
-                <button type="button" id="sidebar-directions-btn" class="btn btn-primary">🗺️ Yol Tarifi Al</button>
-                <button type="button" id="sidebar-remove-marker-btn" class="btn" style="background:#f1f5f9; color:#334155;">🗑️ Sancağı Sil</button>
+                <button type="button" id="sidebar-directions-btn" class="btn btn-primary">Yol tarifi al</button>
+                <button type="button" id="sidebar-remove-marker-btn" class="btn btn-subtle">Sancağı sil</button>
             </div>
 
             <div id="route-info" style="display:none;">
-                <h4>Marşrut Məlumatı</h4>
-                <p id="driving-info">🚗 Avtomobil: -</p>
-                <p id="walking-info">🚶 Piyada: -</p>
-                <p class="arrival-hint">🏁 Hədəfə çatdıqda +15 Coin qazanacaqsınız!</p>
+                <h4>Marşrut məlumatı</h4>
+                <p id="driving-info">Avtomobil: -</p>
+                <p id="walking-info">Piyada: -</p>
+                <p class="arrival-hint">Hədəfə çatdıqda +15 Coin əlavə olunur</p>
             </div>
         </div>
     </aside>
@@ -132,27 +155,29 @@
         <div class="modal-overlay" id="walletOverlay" onclick="closeAllModals()"></div>
         <div class="modal-card" id="walletModal">
             <div class="modal-header">
-                <h3>👛 İstifadəçi Cüzdanı</h3>
-                <button type="button" class="modal-close-x" onclick="closeAllModals()">✕</button>
+                <h3>İstifadəçi cüzdanı</h3>
+                <button type="button" class="modal-close-x" onclick="closeAllModals()" aria-label="Bağla">
+                    <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
             </div>
 
             <div class="wallet-stats-grid">
                 <div class="stat-box highlight">
-                    <div class="stat-label">Cari Balans</div>
-                    <div class="stat-value"><span id="modal-balance">{{ user.wallet.coins }}</span> 🪙</div>
+                    <div class="stat-label">Cari balans</div>
+                    <div class="stat-value"><span id="modal-balance">{{ user.wallet.coins }}</span> Coin</div>
                 </div>
                 <div class="stat-box">
-                    <div class="stat-label">Ümumi Qazanılan</div>
-                    <div class="stat-value"><span id="modal-total-earned">{{ user.wallet.total_earned }}</span> 🏆</div>
+                    <div class="stat-label">Ümumi qazanılan</div>
+                    <div class="stat-value"><span id="modal-total-earned">{{ user.wallet.total_earned }}</span> Coin</div>
                 </div>
             </div>
 
             <div class="wallet-meta-row">
-                <span>👤 İstifadəçi</span>
+                <span>İstifadəçi</span>
                 <strong>{{ user.username }}</strong>
             </div>
             <div class="wallet-meta-row">
-                <span>📅 Son Giriş Bonusu</span>
+                <span>Son giriş bonusu</span>
                 <strong>{{ user.wallet.last_daily_checkin|default:"Heç vaxt" }}</strong>
             </div>
         </div>
@@ -161,8 +186,10 @@
         <div class="modal-overlay" id="profileOverlay" onclick="closeAllModals()"></div>
         <div class="modal-card" id="profileModal">
             <div class="modal-header">
-                <h3>👤 Profil Xülasəsi</h3>
-                <button type="button" class="modal-close-x" onclick="closeAllModals()">✕</button>
+                <h3>Profil xülasəsi</h3>
+                <button type="button" class="modal-close-x" onclick="closeAllModals()" aria-label="Bağla">
+                    <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
             </div>
 
             <div id="profile-hero-banner" class="profile-hero-banner" {% if user_bg_css %}style="background: {{ user_bg_css }};"{% endif %}>
@@ -176,20 +203,20 @@
                 <div id="profile-hero-badge" class="profile-hero-badge" {% if not user_badge_text %}style="display:none;"{% endif %}>{{ user_badge_text }}</div>
             </div>
 
-            <div class="wallet-stats-grid" style="margin-bottom:14px;">
+            <div class="wallet-stats-grid" style="margin-bottom:16px;">
                 <div class="stat-box highlight">
-                    <div class="stat-label">Cari Balans</div>
-                    <div class="stat-value">{{ user.wallet.coins }} 🪙</div>
+                    <div class="stat-label">Cari balans</div>
+                    <div class="stat-value">{{ user.wallet.coins }} Coin</div>
                 </div>
                 <div class="stat-box">
-                    <div class="stat-label">Ümumi Qazanılan</div>
-                    <div class="stat-value">{{ user.wallet.total_earned }} 🏆</div>
+                    <div class="stat-label">Ümumi qazanılan</div>
+                    <div class="stat-value">{{ user.wallet.total_earned }} Coin</div>
                 </div>
             </div>
 
-            <div style="display:flex; flex-direction:column; gap:10px;">
-                <a href="{% url 'locations:profile' %}" class="btn btn-primary" style="text-decoration:none;">👤 Profili Tam Görüntülə</a>
-                <a href="{% url 'locations:market' %}" class="btn" style="text-decoration:none; background:#fef3c7; color:#b45309;">🛒 Mağazaya Get (Tema, Arxa Plan, Çərçivə)</a>
+            <div style="display:flex; flex-direction:column; gap:8px;">
+                <a href="{% url 'locations:profile' %}" class="btn btn-primary" style="text-decoration:none;">Profili aç</a>
+                <a href="{% url 'locations:market' %}" class="btn btn-subtle" style="text-decoration:none;">Mağazaya keç</a>
             </div>
         </div>
     {% endif %}
@@ -198,11 +225,13 @@
     <div class="modal-overlay" id="leaderboardOverlay" onclick="closeAllModals()"></div>
     <div class="modal-card" id="leaderboardModal">
         <div class="modal-header">
-            <h3>🏆 Liderlik Cədvəli (Top 10)</h3>
-            <button type="button" class="modal-close-x" onclick="closeAllModals()">✕</button>
+            <h3>Liderlik cədvəli · Top 10</h3>
+            <button type="button" class="modal-close-x" onclick="closeAllModals()" aria-label="Bağla">
+                <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
         </div>
         <div id="leaderboard-list" class="leaderboard-list">
-            <p style="text-align:center; color:#64748b; font-size:13px;">Yüklənir...</p>
+            <p style="text-align:center; color:var(--text-muted); font-size:13px;">Yüklənir...</p>
         </div>
     </div>
 
@@ -210,21 +239,23 @@
     <div class="modal-overlay" id="explorerOverlay" onclick="closeAllModals()"></div>
     <div class="modal-card explorer-modal" id="explorerModal">
         <div class="modal-header">
-            <h3>🧭 Şəhəri Kəşf Et & Coin Qazan</h3>
-            <button type="button" class="modal-close-x" onclick="closeAllModals()">✕</button>
+            <h3>Şəhəri kəşf et</h3>
+            <button type="button" class="modal-close-x" onclick="closeAllModals()" aria-label="Bağla">
+                <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
         </div>
         <div class="explorer-progress-card">
             <div class="explorer-progress-top">
                 <strong id="explorer-progress-text">0 / 0 məkan kəşf edildi</strong>
-                <span id="explorer-rank-badge" class="explorer-rank-badge">🎒 Yeni Turist</span>
+                <span id="explorer-rank-badge" class="explorer-rank-badge">Yeni turist</span>
             </div>
-            <div style="font-size:12px; opacity:0.85;">Tarixi yerləri və restoranları ziyarət edərək coin toplayın!</div>
+            <div style="font-size:12px; color:var(--text-secondary);">Tarixi yerləri və restoranları ziyarət edərək coin toplayın</div>
             <div class="explorer-bar-track">
                 <div id="explorer-bar-fill" class="explorer-bar-fill" style="width:0%;"></div>
             </div>
         </div>
         <div id="explorer-spots-list" class="explorer-spots-list">
-            <p style="text-align:center; color:#64748b; font-size:13px;">Məkanlar yüklənir...</p>
+            <p style="text-align:center; color:var(--text-muted); font-size:13px;">Məkanlar yüklənir...</p>
         </div>
     </div>
 
@@ -233,39 +264,43 @@
         <div class="modal-overlay" id="questsOverlay" onclick="closeAllModals()"></div>
         <div class="modal-card explorer-modal" id="questsModal">
             <div class="modal-header">
-                <h3>🎯 Tapşırıqlar & Mükafatlar</h3>
-                <button type="button" class="modal-close-x" onclick="closeAllModals()">✕</button>
+                <h3>Tapşırıqlar</h3>
+                <button type="button" class="modal-close-x" onclick="closeAllModals()" aria-label="Bağla">
+                    <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
             </div>
             <div class="quest-tabs">
-                <button type="button" class="quest-tab-btn active" id="tab-daily-btn" onclick="switchQuestTab('daily')">☀️ Günlük</button>
-                <button type="button" class="quest-tab-btn" id="tab-weekly-btn" onclick="switchQuestTab('weekly')">📅 Həftəlik</button>
+                <button type="button" class="quest-tab-btn active" id="tab-daily-btn" onclick="switchQuestTab('daily')">Günlük</button>
+                <button type="button" class="quest-tab-btn" id="tab-weekly-btn" onclick="switchQuestTab('weekly')">Həftəlik</button>
             </div>
             <div id="quests-list" class="quests-list">
-                <p style="text-align:center; color:#64748b; font-size:13px;">Yüklənir...</p>
+                <p style="text-align:center; color:var(--text-muted); font-size:13px;">Yüklənir...</p>
             </div>
         </div>
     {% endif %}
 
-    <!-- Steam-tərzi Mağaza & Satın Alma Tarixçəsi Modalı -->
+    <!-- Mağaza Modalı -->
     {% if user.is_authenticated %}
         <div class="modal-overlay" id="shopOverlay" onclick="closeAllModals()"></div>
         <div class="modal-card shop-modal" id="shopModal">
             <div class="modal-header">
-                <h3>🛒 Mağaza & Profil Dizaynı</h3>
+                <h3>Mağaza</h3>
                 <div style="display:flex; align-items:center; gap:8px;">
-                    <span class="shop-balance-pill">🪙 <span id="shop-balance">{{ user.wallet.coins }}</span></span>
-                    <button type="button" class="modal-close-x" onclick="closeAllModals()">✕</button>
+                    <span class="shop-balance-pill"><span id="shop-balance">{{ user.wallet.coins }}</span> Coin</span>
+                    <button type="button" class="modal-close-x" onclick="closeAllModals()" aria-label="Bağla">
+                        <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                    </button>
                 </div>
             </div>
             <div class="shop-tabs">
-                <button type="button" class="shop-tab-btn active" data-shop-tab="backgrounds" onclick="switchShopTab('backgrounds')">🌌 Arxa Planlar</button>
-                <button type="button" class="shop-tab-btn" data-shop-tab="themes" onclick="switchShopTab('themes')">🎨 Temalar</button>
-                <button type="button" class="shop-tab-btn" data-shop-tab="badges" onclick="switchShopTab('badges')">🏅 Ünvanlar</button>
-                <button type="button" class="shop-tab-btn" data-shop-tab="frames" onclick="switchShopTab('frames')">🖼️ Çərçivələr</button>
-                <button type="button" class="shop-tab-btn" data-shop-tab="purchases" onclick="switchShopTab('purchases')">🧾 Tarixçə</button>
+                <button type="button" class="shop-tab-btn active" data-shop-tab="backgrounds" onclick="switchShopTab('backgrounds')">Arxa planlar</button>
+                <button type="button" class="shop-tab-btn" data-shop-tab="themes" onclick="switchShopTab('themes')">Temalar</button>
+                <button type="button" class="shop-tab-btn" data-shop-tab="badges" onclick="switchShopTab('badges')">Ünvanlar</button>
+                <button type="button" class="shop-tab-btn" data-shop-tab="frames" onclick="switchShopTab('frames')">Çərçivələr</button>
+                <button type="button" class="shop-tab-btn" data-shop-tab="purchases" onclick="switchShopTab('purchases')">Tarixçə</button>
             </div>
             <div id="shop-content">
-                <p style="text-align:center; color:#64748b; font-size:13px;">Mağaza yüklənir...</p>
+                <p style="text-align:center; color:var(--text-muted); font-size:13px;">Mağaza yüklənir...</p>
             </div>
         </div>
     {% endif %}
@@ -274,40 +309,40 @@
     <div id="map"></div>
 
     <!-- Mobil Alt Tətbiq Menyusu (Yalnız Telefonlarda) -->
-    <nav class="mobile-bottom-nav" aria-label="Mobil Menyu">
+    <nav class="mobile-bottom-nav" aria-label="Mobil menyu">
         <button type="button" class="mbn-item active" onclick="closeAllModals(); hideSidebar();">
-            <span class="mbn-icon">🗺️</span>
+            <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon><line x1="9" y1="3" x2="9" y2="18"></line><line x1="15" y1="6" x2="15" y2="21"></line></svg>
             <span class="mbn-label">Xəritə</span>
         </button>
         <button type="button" class="mbn-item" onclick="openExplorer()">
-            <span class="mbn-icon">🧭</span>
-            <span class="mbn-label">Kəşf Et</span>
+            <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon></svg>
+            <span class="mbn-label">Kəşf et</span>
         </button>
         {% if user.is_authenticated %}
             <button type="button" class="mbn-item mbn-relative" onclick="openQuests()">
-                <span class="mbn-icon">🎯</span>
+                <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1"></circle></svg>
                 <span id="mobile-quests-badge-dot" class="mbn-badge">0</span>
                 <span class="mbn-label">Tapşırıq</span>
             </button>
             <a href="{% url 'locations:market' %}" class="mbn-item">
-                <span class="mbn-icon">🛒</span>
+                <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"></path><line x1="3" y1="6" x2="21" y2="6"></line><path d="M16 10a4 4 0 0 1-8 0"></path></svg>
                 <span class="mbn-label">Mağaza</span>
             </a>
             <a href="{% url 'locations:profile' %}" class="mbn-item">
-                <span class="mbn-icon">👤</span>
+                <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
                 <span class="mbn-label">Profil</span>
             </a>
         {% else %}
             <button type="button" class="mbn-item" onclick="openLeaderboard()">
-                <span class="mbn-icon">🏆</span>
+                <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path><path d="M4 22h16"></path><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path></svg>
                 <span class="mbn-label">Sıralama</span>
             </button>
             <a href="{% url 'locations:login' %}" class="mbn-item">
-                <span class="mbn-icon">🔑</span>
+                <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path><polyline points="10 17 15 12 10 7"></polyline><line x1="15" y1="12" x2="3" y2="12"></line></svg>
                 <span class="mbn-label">Daxil ol</span>
             </a>
             <a href="{% url 'locations:register' %}" class="mbn-item">
-                <span class="mbn-icon">✨</span>
+                <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><line x1="19" y1="8" x2="19" y2="14"></line><line x1="22" y1="11" x2="16" y2="11"></line></svg>
                 <span class="mbn-label">Qeydiyyat</span>
             </a>
         {% endif %}

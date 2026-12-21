@@ -3,156 +3,177 @@
 <html lang="az">
 <head>
     <meta charset="UTF-8">
-    <title>Seçilmiş Yerlər — GeoQuest</title>
+    <title>Seçilmiş yerlər — GeoQuest</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'locations/geoquest-ui.css' %}?v=unslop2">
     <style>
-        * { box-sizing: border-box; }
-        body {
-            margin: 0;
-            padding: 32px 16px 48px;
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
-            color: #0f172a;
-            min-height: 100vh;
-        }
         .page-container {
-            max-width: 960px;
+            width: 100%;
+            max-width: 1280px;
             margin: 0 auto;
+            padding: 32px 24px 64px;
+            flex: 1;
         }
-        .page-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            flex-wrap: wrap;
-            gap: 12px;
-            margin-bottom: 28px;
-        }
-        .page-header h2 {
-            margin: 0;
-            font-size: 26px;
-            font-weight: 800;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-        .back-link {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            padding: 10px 16px;
-            border-radius: 999px;
-            background: #ffffff;
-            color: #2563eb;
-            text-decoration: none;
-            font-weight: 600;
-            font-size: 14px;
-            border: 1px solid rgba(37, 99, 235, 0.2);
-            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
-            transition: transform 0.15s ease, background 0.2s ease;
-        }
-        .back-link:hover {
-            background: #eff6ff;
-            transform: translateY(-1px);
-        }
-        ul {
+        .fav-grid {
             list-style: none;
             padding: 0;
-            margin: 0;
+            margin: 24px 0 0;
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-            gap: 18px;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 16px;
         }
-        li {
-            background: #ffffff;
-            border-radius: 18px;
-            padding: 18px;
-            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.07);
-            border: 1px solid rgba(15, 23, 42, 0.06);
+        .fav-grid li {
+            background: var(--gq-card);
+            border-radius: var(--gq-radius-md);
+            padding: 16px;
+            border: 1px solid var(--gq-border);
             display: flex;
             flex-direction: column;
             justify-content: space-between;
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            transition: border-color 160ms var(--gq-ease), background-color 160ms var(--gq-ease);
         }
-        li:hover {
-            transform: translateY(-3px);
-            box-shadow: 0 14px 32px rgba(15, 23, 42, 0.11);
+        .fav-grid li:hover {
+            border-color: var(--gq-border-strong);
         }
-        li#empty-message {
+        .fav-grid li#empty-message {
             grid-column: 1 / -1;
             text-align: center;
-            padding: 48px 20px;
-            color: #64748b;
-            font-size: 16px;
+            padding: 56px 24px;
+            align-items: center;
+            gap: 12px;
+            background: var(--gq-card);
+            border: 1px solid var(--gq-border);
+        }
+        .empty-title {
+            font-size: 18px;
+            font-weight: 500;
+            color: var(--gq-text);
+            margin: 4px 0 0;
+        }
+        .empty-sub {
+            font-size: 14px;
+            color: var(--gq-text-secondary);
+            max-width: 400px;
+            line-height: 1.5;
+            margin: 0 0 8px;
         }
         img.photo {
             width: 100%;
-            height: 160px;
+            height: 176px;
             object-fit: cover;
-            border-radius: 12px;
+            border-radius: var(--gq-radius-sm);
             margin-bottom: 12px;
-        }
-        strong {
+            border: 1px solid var(--gq-border);
             display: block;
-            font-size: 17px;
-            font-weight: 700;
+        }
+        .fav-grid strong {
+            display: block;
+            font-size: 16px;
+            font-weight: 500;
             margin-bottom: 6px;
-            color: #0f172a;
+            color: var(--gq-text);
         }
         .description {
-            font-size: 13.5px;
-            color: #475569;
-            margin-bottom: 10px;
-            line-height: 1.45;
+            font-size: 13px;
+            color: var(--gq-text-secondary);
+            margin-bottom: 12px;
+            line-height: 1.5;
         }
         .coords {
-            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-family: var(--gq-font-mono);
+            font-variant-numeric: tabular-nums;
             font-size: 12px;
-            color: #64748b;
-            background: #f1f5f9;
-            padding: 6px 10px;
-            border-radius: 8px;
-            margin-bottom: 14px;
-            display: inline-block;
+            color: var(--gq-text-muted);
+            margin-bottom: 16px;
+            display: block;
         }
         .actions {
             display: flex;
             gap: 8px;
             margin-top: auto;
+            padding-top: 12px;
+            border-top: 1px solid var(--gq-border);
         }
         button.go-map-btn, button.delete-btn {
-            border: none;
-            border-radius: 10px;
-            padding: 10px 12px;
-            font-size: 13.5px;
-            font-weight: 600;
+            height: 36px;
+            border-radius: var(--gq-radius-sm);
+            font-size: 13px;
+            font-weight: 500;
             cursor: pointer;
-            transition: background 0.2s ease, transform 0.15s ease;
+            font-family: inherit;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: background-color 140ms var(--gq-ease), border-color 140ms var(--gq-ease), transform 120ms var(--gq-ease);
         }
         button.go-map-btn {
             flex: 1;
-            background: #2563eb;
-            color: #ffffff;
+            background: var(--gq-text);
+            color: var(--gq-canvas);
+            border: none;
+            padding: 0 12px;
         }
-        button.go-map-btn:hover { background: #1d4ed8; }
+        button.go-map-btn:hover {
+            background: #ffffff;
+        }
+        button.go-map-btn:active,
+        button.delete-btn:active {
+            transform: scale(0.98);
+        }
         button.delete-btn {
-            background: #fee2e2;
-            color: #dc2626;
-            padding: 10px 14px;
+            background: var(--gq-raised);
+            color: var(--gq-text-secondary);
+            border: 1px solid var(--gq-border);
+            width: 36px;
+            padding: 0;
         }
-        button.delete-btn:hover { background: #fecaca; }
+        button.delete-btn:hover {
+            color: var(--gq-negative);
+            border-color: rgba(229, 72, 77, 0.35);
+            background: rgba(229, 72, 77, 0.08);
+        }
     </style>
 </head>
-<body>
-    <div class="page-container">
-        <div class="page-header">
-            <h2>❤️ Seçilmiş Yerlər</h2>
-            <a href="{% url 'locations:map' %}" class="back-link">⬅ Xəritəyə Qayıt</a>
-        </div>
+<body class="gq-page" id="top">
+    <header class="gq-navbar">
+        <div class="gq-navbar-inner">
+            <a href="{% url 'locations:map' %}" class="gq-brand">
+                <span class="gq-brand-mark" aria-hidden="true">
+                    <svg class="gq-ico" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="9"></circle>
+                        <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+                    </svg>
+                </span>
+                <span>GeoQuest</span>
+            </a>
 
-        <ul>
+            <nav class="gq-nav-links" aria-label="Əsas naviqasiya">
+                <a href="{% url 'locations:map' %}" class="gq-nav-link">Xəritə</a>
+                <a href="{% url 'locations:favorites' %}" class="gq-nav-link active" aria-current="page">Seçilmişlər</a>
+                <a href="{% url 'locations:market' %}" class="gq-nav-link">Mağaza</a>
+                <a href="{% url 'locations:profile' %}" class="gq-nav-link">Profil</a>
+            </nav>
+
+            <div class="gq-nav-actions">
+                <a href="{% url 'locations:map' %}" class="gq-btn-primary">Xəritəyə qayıt</a>
+            </div>
+        </div>
+    </header>
+
+    <main class="page-container">
+        <section class="gq-page-header">
+            <div>
+                <h1 class="gq-page-title">Seçilmiş yerlər</h1>
+                <p class="gq-page-sub">Saxladığınız məkanları izləyin və koordinatları birbaşa xəritədə açın.</p>
+            </div>
+            <span class="gq-coord-tag">{{ favorites|length }} məkan</span>
+        </section>
+
+        <ul class="fav-grid">
             {% for fav in favorites %}
                 <li>
                     <div>
@@ -163,18 +184,30 @@
                         {% if fav.description %}
                             <div class="description">{{ fav.description }}</div>
                         {% endif %}
-                        <div class="coords">{{ fav.latitude|floatformat:5 }}, {{ fav.longitude|floatformat:5 }}</div>
+                        <span class="coords">{{ fav.latitude|floatformat:5 }}, {{ fav.longitude|floatformat:5 }}</span>
                     </div>
                     <div class="actions">
-                        <button type="button" class="go-map-btn" data-lat="{{ fav.latitude }}" data-lng="{{ fav.longitude }}">🗺️ Xəritədə göstər</button>
-                        <button type="button" class="delete-btn" data-id="{{ fav.id }}" title="Sil">🗑️</button>
+                        <button type="button" class="go-map-btn" data-lat="{{ fav.latitude }}" data-lng="{{ fav.longitude }}">
+                            <svg class="gq-ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon><line x1="9" y1="3" x2="9" y2="18"></line><line x1="15" y1="6" x2="15" y2="21"></line></svg>
+                            <span>Xəritədə göstər</span>
+                        </button>
+                        <button type="button" class="delete-btn" data-id="{{ fav.id }}" title="Sil" aria-label="Sil">
+                            <svg class="gq-ico" viewBox="0 0 24 24" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                        </button>
                     </div>
                 </li>
             {% empty %}
-                <li id="empty-message">Hələ favorit yer əlavə etməmisiniz. Xəritədən bir məkan seçib ❤️ düyməsinə klikləyin.</li>
+                <li id="empty-message">
+                    <svg class="gq-ico" style="width:28px;height:28px;color:var(--gq-text-muted);" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+                    <div class="empty-title">Hələ seçilmiş yer yoxdur</div>
+                    <p class="empty-sub">Xəritədə bir məkan seçib favorit düyməsinə klikləyin, burada toplanacaq.</p>
+                    <a href="{% url 'locations:map' %}" class="gq-btn-primary">Xəritəni aç</a>
+                </li>
             {% endfor %}
         </ul>
-    </div>
+    </main>
+
+    {% include 'locations/_footer.html' %}
 
     <script src="{% static 'locations/favorites.js' %}"></script>
 </body>

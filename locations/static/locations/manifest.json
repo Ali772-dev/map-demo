@@ -1,12 +1,12 @@
 {
   "name": "GeoQuest — Şəhər Kəşfiyyatı",
   "short_name": "GeoQuest",
-  "description": "Tarixi məkanları, restoranları və parkları kəşf et, coin topla!",
+  "description": "Tarixi məkanları, restoranları və parkları kəşf et, coin topla",
   "start_url": "/locations/map/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0f172a",
-  "theme_color": "#2563eb",
+  "background_color": "#141415",
+  "theme_color": "#0f0f10",
   "icons": [
     {
       "src": "/static/locations/icon-192.png",

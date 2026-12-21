@@ -465,7 +465,14 @@ input:focus-visible {
         gap: 12px;
     }
     .gq-footer {
-        padding: 32px 16px 20px;
+        padding: 32px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+    }
+    .gq-btn-primary,
+    .gq-btn-secondary {
+        height: 40px;
+    }
+    .gq-nav-link {
+        height: 36px;
     }
 }
 

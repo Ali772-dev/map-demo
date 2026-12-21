@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'locations/map.css' %}?v=unslop3">
+    <link rel="stylesheet" href="{% static 'locations/map.css' %}?v=unslop2">
 </head>
 <body data-theme="{{ user_theme_code|default:'default' }}">
     <!-- Bildirişlər -->
@@ -358,10 +358,9 @@
         const defaultAvatarUrl = "{% static 'locations/maps-and-flags.png' %}";
         let shareLiveLocation = {{ user_share_live_location|yesno:"true,false" }};
     </script>
-    <script src="{% static 'locations/khankendi_az.js' %}?v=1"></script>
-    <script src="{% static 'locations/map.js' %}?v=2"></script>
+    <script src="{% static 'locations/map.js' %}"></script>
     <script
-        src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places,geometry,routes,marker&language=az&region=AZ&callback=initMap"
+        src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places,geometry,routes,marker&callback=initMap"
         async
         defer>
     </script>

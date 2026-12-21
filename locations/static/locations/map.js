@@ -206,9 +206,6 @@ window.initMap = async function () {
 
     loadMarkersFromBackend();
     loadCoinsFromBackend();
-    if (typeof initKhankendiAzLabels === "function") {
-        initKhankendiAzLabels(map);
-    }
     trackUserLocation(focusFavorite);
     refreshQuestBadge();
 
@@ -489,10 +486,7 @@ function updateSidebar(marker) {
     const geocoder = new google.maps.Geocoder();
     geocoder.geocode({ location: pos }, async (results, status) => {
         if (status === "OK" && results[0]) {
-            const norm = typeof normalizeAzerbaijaniPlaceText === "function"
-                ? normalizeAzerbaijaniPlaceText
-                : (v) => v;
-            addressEl.textContent = norm(results[0].formatted_address);
+            addressEl.textContent = results[0].formatted_address;
             coordsEl.textContent = `${pos.lat.toFixed(6)}, ${pos.lng.toFixed(6)}`;
 
             try {
@@ -502,9 +496,8 @@ function updateSidebar(marker) {
                     fields: ["displayName", "formattedAddress", "photos", "internationalPhoneNumber"],
                 });
 
-                const cleanName = norm(placeReq.displayName || "Ad tapılmadı");
-                nameEl.textContent = cleanName;
-                marker.title = cleanName;
+                nameEl.textContent = placeReq.displayName || "Ad tapılmadı";
+                marker.title = placeReq.displayName || "Ad tapılmadı";
 
                 if (placeReq.photos && placeReq.photos.length > 0) {
                     const uri = placeReq.photos[0].getURI({ maxHeight: 360 });
@@ -515,9 +508,8 @@ function updateSidebar(marker) {
                 }
             } catch (err) {
                 console.error(err);
-                const fallbackName = norm(results[0].formatted_address.split(",")[0] || "Seçilmiş Məkan");
-                nameEl.textContent = fallbackName;
-                marker.title = fallbackName;
+                nameEl.textContent = results[0].formatted_address.split(",")[0] || "Seçilmiş Məkan";
+                marker.title = nameEl.textContent;
             }
 
             checkIfFavorite(marker);

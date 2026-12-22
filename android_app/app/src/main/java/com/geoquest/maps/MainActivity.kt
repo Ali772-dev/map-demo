@@ -68,10 +68,16 @@ class MainActivity : AppCompatActivity() {
     inner class GeoQuestAndroidBridge {
         @JavascriptInterface
         fun updateNavigation(title: String, body: String) {
+            updateNavigationWithIcon(title, body, "straight")
+        }
+
+        @JavascriptInterface
+        fun updateNavigationWithIcon(title: String, body: String, maneuver: String) {
             val intent = Intent(this@MainActivity, NavigationForegroundService::class.java).apply {
                 action = NavigationForegroundService.ACTION_START_OR_UPDATE
                 putExtra(NavigationForegroundService.EXTRA_TITLE, title)
                 putExtra(NavigationForegroundService.EXTRA_BODY, body)
+                putExtra(NavigationForegroundService.EXTRA_MANEUVER, maneuver)
             }
             try {
                 ContextCompat.startForegroundService(this@MainActivity, intent)

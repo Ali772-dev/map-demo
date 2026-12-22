@@ -719,13 +719,17 @@ function getManeuverArrowChar(maneuver) {
     return "↑";
 }
 
-function pushAndroidNavNotification(title, body) {
-    if (typeof window.GeoQuestAndroid === "undefined" || !window.GeoQuestAndroid.updateNavigation) return;
-    const key = `${title}||${body}`;
+function pushAndroidNavNotification(title, body, maneuver = "straight") {
+    if (typeof window.GeoQuestAndroid === "undefined") return;
+    const key = `${title}||${body}||${maneuver}`;
     if (key === lastAndroidNotifKey) return;
     lastAndroidNotifKey = key;
     try {
-        window.GeoQuestAndroid.updateNavigation(title, body);
+        if (window.GeoQuestAndroid.updateNavigationWithIcon) {
+            window.GeoQuestAndroid.updateNavigationWithIcon(title, body, maneuver);
+        } else if (window.GeoQuestAndroid.updateNavigation) {
+            window.GeoQuestAndroid.updateNavigation(title, body);
+        }
     } catch (err) {}
 }
 
@@ -831,15 +835,18 @@ function updateTurnByTurnUI(userPos) {
         }
     }
 
-    // Android APK arxa plan üst bildirimini canlı yenilə ("↱ 100 m sonra · Sağa dönün")
-    const arrowChar = getManeuverArrowChar(isNearDest ? "arrive" : (displayStep.maneuver || curStep.maneuver));
-    const notifTitle = isNearDest
-        ? `🏁 Hədəfə çatdınız!`
-        : `${arrowChar} ${formatStepDistance(distToTurn)} — ${maneuverInfo.label}`;
+    // Android APK arxa plan üst bildirimini canlı yenilə (Google Maps kimi təmiz məsafə + dönüş simgəsi)
+    const maneuverKey = isNearDest ? "arrive" : (displayStep.maneuver || curStep.maneuver || "straight");
+    const shortDist = isNearDest
+        ? "Çatdınız!"
+        : (distToTurn < 1000
+            ? `${Math.max(0, Math.round(distToTurn / 5) * 5)} m`
+            : `${(distToTurn / 1000).toFixed(1)} km`);
+    const notifTitle = shortDist;
     const notifBody = isNearDest
-        ? (activeRouteName || "Seçilmiş məkan")
-        : `${displayStep.instruction || activeRouteName || ""}${remSummary ? ` · ${remSummary}` : ""}`;
-    pushAndroidNavNotification(notifTitle, notifBody);
+        ? (activeRouteName || "Hədəfə çatdınız")
+        : `${displayStep.instruction || maneuverInfo.label}${remSummary ? ` · ${remSummary}` : ""}`;
+    pushAndroidNavNotification(notifTitle, notifBody, maneuverKey);
 
     // Marşrutdan kənara çıxma (off-route > 70m) olarsa avtomatik yenidən hesabla
     if (userPos && routePolyline && google.maps.geometry && google.maps.geometry.poly && Date.now() - lastRerouteTime > 12000) {

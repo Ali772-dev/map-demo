@@ -295,7 +295,7 @@ function setupCategoryChips() {
     });
 }
 
-const MIN_SPOT_ZOOM = 13;
+const MIN_SPOT_ZOOM = 14;
 
 function applyCategoryFilter() {
     const currentZoom = map ? map.getZoom() : 15;

@@ -12,6 +12,11 @@ let activeRouteDestination = null;
 let activeRouteName = "";
 let activeRouteSpot = null;
 let navFollowing = false;
+let navCompassRotate = false;
+let deviceHeading = null;
+let compassListenerAttached = false;
+let activeRouteSteps = [];
+let currentStepIndex = 0;
 let lastRouteResults = { driving: null, walking: null };
 let arrivalRewardClaimed = false;
 let showingNearbyPlayers = false;
@@ -218,6 +223,7 @@ window.initMap = async function () {
     setupCategoryChips();
     setupRouteModeTabs();
     setupNavHudControls();
+    initDeviceCompass();
 
     if (focusFavorite) {
         addMarker(lastFocus, true);
@@ -457,7 +463,269 @@ function updateNavFollowBtnUI() {
     const btn = document.getElementById("nav-follow-btn");
     if (!btn) return;
     btn.classList.toggle("active", navFollowing);
-    btn.textContent = navFollowing ? "📍 İzlənir" : "📍 İzlə";
+    btn.textContent = "📍 İzlə";
+}
+
+function updateNavCompassBtnUI() {
+    const btn = document.getElementById("nav-compass-btn");
+    if (!btn) return;
+    btn.classList.toggle("active", navCompassRotate);
+    btn.title = navCompassRotate
+        ? "Jiroskop 3D yönləndirmə AÇIQDIR (Şimala qaytarmaq üçün basın)"
+        : "Jiroskop 3D yönləndirmə (xəritəni baxdığınız tərəfə çevir)";
+}
+
+// ================================
+// JİROSKOP / PUSULA (DEVICE ORIENTATION)
+// ================================
+function normalizeHeading(deg) {
+    if (deg == null || isNaN(deg)) return null;
+    return ((deg % 360) + 360) % 360;
+}
+
+function smoothAngle(prev, next, alpha = 0.25) {
+    if (prev == null) return next;
+    let diff = ((next - prev + 540) % 360) - 180;
+    return normalizeHeading(prev + diff * alpha);
+}
+
+function getCardinalLabel(deg) {
+    if (deg == null) return "--°";
+    const dirs = ["Şm", "Şm-Şq", "Şq", "C-Şq", "C", "C-Q", "Q", "Şm-Q"];
+    const idx = Math.round(deg / 45) % 8;
+    return `${Math.round(deg)}° ${dirs[idx]}`;
+}
+
+function applyHeadingToUI(rawDeg) {
+    const clean = normalizeHeading(rawDeg);
+    if (clean == null) return;
+    deviceHeading = smoothAngle(deviceHeading, clean, 0.28);
+
+    const cone = document.getElementById("user-heading-cone");
+    if (cone) {
+        cone.classList.add("active");
+        // Xəritə başlığı dönürsə koni nisbi bucaqla göstərilsin
+        const mapHeading = (map && typeof map.getHeading === "function" && map.getHeading()) || 0;
+        const relAngle = normalizeHeading(deviceHeading - mapHeading);
+        cone.style.transform = `rotate(${relAngle.toFixed(1)}deg)`;
+    }
+
+    const badge = document.getElementById("nav-heading-badge");
+    if (badge) {
+        badge.textContent = `🧭 ${getCardinalLabel(deviceHeading)}`;
+    }
+
+    if (navCompassRotate && navFollowing && activeRouteDestination && map && typeof map.setHeading === "function") {
+        map.setHeading(deviceHeading);
+    }
+}
+
+function handleDeviceOrientation(e) {
+    let heading = null;
+    if (typeof e.webkitCompassHeading === "number" && !isNaN(e.webkitCompassHeading)) {
+        // iOS Safari / WebView
+        heading = e.webkitCompassHeading;
+    } else if (typeof e.alpha === "number" && !isNaN(e.alpha)) {
+        // Android Chrome / WebView (absolute varsa ən dəqiq şimaldır)
+        const screenAngle = (window.screen && window.screen.orientation && window.screen.orientation.angle)
+            || window.orientation || 0;
+        heading = 360 - e.alpha + screenAngle;
+    }
+    if (heading != null) {
+        applyHeadingToUI(heading);
+    }
+}
+
+function initDeviceCompass() {
+    if (compassListenerAttached || typeof window === "undefined") return;
+    if ("ondeviceorientationabsolute" in window) {
+        window.addEventListener("deviceorientationabsolute", handleDeviceOrientation, true);
+        compassListenerAttached = true;
+    } else if ("ondeviceorientation" in window) {
+        window.addEventListener("deviceorientation", handleDeviceOrientation, true);
+        compassListenerAttached = true;
+    }
+}
+
+async function requestCompassPermissionIfNeeded() {
+    if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+        try {
+            const state = await DeviceOrientationEvent.requestPermission();
+            if (state === "granted") {
+                initDeviceCompass();
+                return true;
+            }
+            showTopNotification("🧭 Pusula/Jiroskop icazəsi verilmədi.", "info");
+            return false;
+        } catch (err) {
+            return false;
+        }
+    }
+    initDeviceCompass();
+    return true;
+}
+
+// ================================
+// TURN-BY-TURN DÖNÜŞ SİMGƏLƏRİ & MƏTNİ
+// ================================
+function getManeuverInfo(maneuver) {
+    const m = String(maneuver || "").toLowerCase();
+    if (m.includes("uturn")) {
+        return {
+            label: "Geri dönün",
+            svg: `<svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>`,
+        };
+    }
+    if (m.includes("roundabout")) {
+        return {
+            label: "Dairədən çıxın",
+            svg: `<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="4"/><path d="M12 17v5"/><path d="M15 10l4-4"/><path d="M15 6h4v4"/></svg>`,
+        };
+    }
+    if (m.includes("sharp-right")) {
+        return {
+            label: "Kəskin sağa dönün",
+            svg: `<svg viewBox="0 0 24 24"><path d="M8 20V8l9 7"/><path d="M17 10v5h-5"/></svg>`,
+        };
+    }
+    if (m.includes("sharp-left")) {
+        return {
+            label: "Kəskin sola dönün",
+            svg: `<svg viewBox="0 0 24 24"><path d="M16 20V8l-9 7"/><path d="M7 10v5h5"/></svg>`,
+        };
+    }
+    if (m.includes("slight-right") || m.includes("keep-right")) {
+        return {
+            label: "Azca sağa davam edin",
+            svg: `<svg viewBox="0 0 24 24"><path d="M10 20v-7l6-7"/><path d="M11 6h5v5"/></svg>`,
+        };
+    }
+    if (m.includes("slight-left") || m.includes("keep-left")) {
+        return {
+            label: "Azca sola davam edin",
+            svg: `<svg viewBox="0 0 24 24"><path d="M14 20v-7L8 6"/><path d="M13 6H8v5"/></svg>`,
+        };
+    }
+    if (m.includes("right")) {
+        return {
+            label: "Sağa dönün",
+            svg: `<svg viewBox="0 0 24 24"><path d="M9 20v-9a2 2 0 0 1 2-2h8"/><path d="m15 5 4 4-4 4"/></svg>`,
+        };
+    }
+    if (m.includes("left")) {
+        return {
+            label: "Sola dönün",
+            svg: `<svg viewBox="0 0 24 24"><path d="M15 20v-9a2 2 0 0 0-2-2H5"/><path d="m9 5-4 4 4 4"/></svg>`,
+        };
+    }
+    if (m === "arrive") {
+        return {
+            label: "Hədəfə çatdınız!",
+            svg: `<svg viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>`,
+        };
+    }
+    return {
+        label: "Düz davam edin",
+        svg: `<svg viewBox="0 0 24 24"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg>`,
+    };
+}
+
+function stripHtmlTags(html) {
+    const tmp = document.createElement("div");
+    tmp.innerHTML = html || "";
+    return (tmp.textContent || tmp.innerText || "").replace(/\s+/g, " ").trim();
+}
+
+function formatStepDistance(meters) {
+    if (meters == null || isNaN(meters)) return "";
+    if (meters < 20) return "İndi";
+    if (meters < 1000) {
+        const rounded = meters < 100 ? Math.round(meters / 5) * 5 : Math.round(meters / 10) * 10;
+        return `${rounded} m sonra`;
+    }
+    return `${(meters / 1000).toFixed(1)} km sonra`;
+}
+
+function updateTurnByTurnUI(userPos) {
+    const banner = document.getElementById("nav-turn-banner");
+    const iconEl = document.getElementById("nav-turn-icon");
+    const distEl = document.getElementById("nav-turn-distance");
+    const textEl = document.getElementById("nav-turn-text");
+    const nextEl = document.getElementById("nav-turn-next");
+    if (!banner || !activeRouteDestination) return;
+
+    banner.style.display = "flex";
+
+    if (!activeRouteSteps || activeRouteSteps.length === 0) {
+        const directDist = (userPos && google.maps.geometry && google.maps.geometry.spherical)
+            ? google.maps.geometry.spherical.computeDistanceBetween(
+                new google.maps.LatLng(userPos.lat, userPos.lng),
+                new google.maps.LatLng(activeRouteDestination.lat, activeRouteDestination.lng)
+            )
+            : null;
+        const info = getManeuverInfo(directDist != null && directDist <= 35 ? "arrive" : "straight");
+        if (iconEl) iconEl.innerHTML = info.svg;
+        if (distEl) distEl.textContent = directDist != null ? formatStepDistance(directDist) : "Hədəfə doğru";
+        if (textEl) textEl.textContent = activeRouteName || info.label;
+        if (nextEl) nextEl.style.display = "none";
+        return;
+    }
+
+    // İstifadəçinin mövqeyinə görə növbəti dönüş addımını canlı hesabla
+    if (userPos && google.maps.geometry && google.maps.geometry.spherical) {
+        const uLatLng = new google.maps.LatLng(userPos.lat, userPos.lng);
+        while (currentStepIndex < activeRouteSteps.length - 1) {
+            const cur = activeRouteSteps[currentStepIndex];
+            const distToEnd = google.maps.geometry.spherical.computeDistanceBetween(
+                uLatLng,
+                new google.maps.LatLng(cur.endLat, cur.endLng)
+            );
+            if (distToEnd <= 25) {
+                currentStepIndex += 1;
+            } else {
+                break;
+            }
+        }
+    }
+
+    const curStep = activeRouteSteps[currentStepIndex];
+    const nextStep = activeRouteSteps[currentStepIndex + 1] || null;
+
+    // Növbəti dönüş nöqtəsinə qalan real məsafə (curStep-in sonuna qədər -> nextStep dönüşü!)
+    let distToTurn = curStep.distanceMeters;
+    if (userPos && google.maps.geometry && google.maps.geometry.spherical) {
+        distToTurn = google.maps.geometry.spherical.computeDistanceBetween(
+            new google.maps.LatLng(userPos.lat, userPos.lng),
+            new google.maps.LatLng(curStep.endLat, curStep.endLng)
+        );
+    }
+
+    // Əgər növbəti addım varsa, istifadəçiyə "100 m sonra → Sağa dönün" göstər (Google Maps məntiqi!)
+    const displayStep = nextStep || curStep;
+    const isNearDest = !nextStep && distToTurn <= 35;
+    const maneuverInfo = getManeuverInfo(isNearDest ? "arrive" : (displayStep.maneuver || curStep.maneuver));
+
+    if (iconEl) iconEl.innerHTML = maneuverInfo.svg;
+    if (distEl) distEl.textContent = isNearDest ? "Çatdınız!" : formatStepDistance(distToTurn);
+    if (textEl) {
+        textEl.textContent = isNearDest
+            ? (activeRouteName || "Hədəfə çatdınız")
+            : (displayStep.instruction || maneuverInfo.label);
+    }
+
+    const afterStep = activeRouteSteps[currentStepIndex + 2] || null;
+    if (nextEl) {
+        if (afterStep) {
+            const afterInfo = getManeuverInfo(afterStep.maneuver);
+            nextEl.style.display = "block";
+            nextEl.textContent = `Sonra: ${afterInfo.label}${afterStep.distanceMeters ? ` (${formatStepDistance(afterStep.distanceMeters).replace(" sonra", "")})` : ""}`;
+        } else if (nextStep) {
+            nextEl.style.display = "block";
+            nextEl.textContent = `Hədəf: ${activeRouteName || "Seçilmiş məkan"}`;
+        } else {
+            nextEl.style.display = "none";
+        }
+    }
 }
 
 function setupNavHudControls() {
@@ -491,6 +759,38 @@ function setupNavHudControls() {
             updateNavFollowBtnUI();
             map.panTo(userPos);
             map.setZoom(17);
+            if (navCompassRotate && deviceHeading != null && typeof map.setHeading === "function") {
+                map.setHeading(deviceHeading);
+                map.setTilt(45);
+            }
+        };
+    }
+
+    const compassBtn = document.getElementById("nav-compass-btn");
+    if (compassBtn) {
+        compassBtn.onclick = async () => {
+            const ok = await requestCompassPermissionIfNeeded();
+            if (!ok) return;
+            navCompassRotate = !navCompassRotate;
+            updateNavCompassBtnUI();
+            if (navCompassRotate) {
+                navFollowing = true;
+                updateNavFollowBtnUI();
+                const userPos = getMarkerLatLng(userMarker);
+                if (userPos) {
+                    map.panTo(userPos);
+                    map.setZoom(18);
+                }
+                if (typeof map.setTilt === "function") map.setTilt(45);
+                if (deviceHeading != null && typeof map.setHeading === "function") {
+                    map.setHeading(deviceHeading);
+                }
+                showTopNotification("🧭 Jiroskop 3D yönləndirmə aktivdir!", "info");
+            } else {
+                if (typeof map.setHeading === "function") map.setHeading(0);
+                if (typeof map.setTilt === "function") map.setTilt(0);
+                showTopNotification("🧭 Şimal yuxarı rejiminə qayıdıldı.", "info");
+            }
         };
     }
 
@@ -819,6 +1119,14 @@ function createUserMarkerElement() {
     const container = document.createElement("div");
     container.className = "map-user-marker";
 
+    const cone = document.createElement("div");
+    cone.id = "user-heading-cone";
+    cone.className = "map-user-heading-cone";
+    const arrow = document.createElement("div");
+    arrow.className = "map-user-heading-arrow";
+    cone.appendChild(arrow);
+    container.appendChild(cone);
+
     const pulse = document.createElement("div");
     pulse.className = "map-user-pulse";
     container.appendChild(pulse);
@@ -901,6 +1209,16 @@ function trackUserLocation(skipCenter = false) {
                 if (navFollowing && activeRouteDestination) {
                     map.panTo(pos);
                 }
+            }
+
+            // 5. GPS heading fallback (jiroskop hələ işləmirsə hərəkət istiqamətini götür)
+            if (deviceHeading == null && typeof position.coords.heading === "number" && !isNaN(position.coords.heading)) {
+                applyHeadingToUI(position.coords.heading);
+            }
+
+            // 6. Aktiv naviqasiyada növbəti dönüş məsafəsini canlı yenilə
+            if (activeRouteDestination) {
+                updateTurnByTurnUI(pos);
             }
         },
         (error) => console.error("Geolocation error:", error),
@@ -1073,6 +1391,49 @@ function clearPlayerMarkers() {
 // ROUTES (DRIVING + WALKING)
 // ================================
 async function computeSingleRoute(startPos, endPos, travelMode) {
+    // 1. DirectionsService — tam turn-by-turn dönüş addımları (maneuver + instructions + end_location)
+    const dirResult = await new Promise((resolve) => {
+        try {
+            const service = new google.maps.DirectionsService();
+            service.route(
+                {
+                    origin: startPos,
+                    destination: endPos,
+                    travelMode: google.maps.TravelMode[travelMode],
+                },
+                (res, status) => {
+                    if (status === "OK" && res.routes && res.routes[0]) {
+                        const r = res.routes[0];
+                        const leg = r.legs[0];
+                        const rawSteps = (leg && leg.steps) ? leg.steps : [];
+                        const steps = rawSteps.map(s => ({
+                            maneuver: s.maneuver || "",
+                            instruction: stripHtmlTags(s.instructions || ""),
+                            distanceMeters: s.distance ? s.distance.value : null,
+                            startLat: s.start_location ? s.start_location.lat() : startPos.lat,
+                            startLng: s.start_location ? s.start_location.lng() : startPos.lng,
+                            endLat: s.end_location ? s.end_location.lat() : endPos.lat,
+                            endLng: s.end_location ? s.end_location.lng() : endPos.lng,
+                        }));
+                        resolve({
+                            path: r.overview_path,
+                            distanceMeters: leg.distance ? leg.distance.value : null,
+                            duration: leg.duration ? leg.duration.value : null,
+                            steps,
+                        });
+                    } else {
+                        resolve(null);
+                    }
+                }
+            );
+        } catch (err) {
+            resolve(null);
+        }
+    });
+
+    if (dirResult) return dirResult;
+
+    // 2. Fallback: Yeni Routes API
     try {
         const { Route } = await google.maps.importLibrary("routes");
         const route = new Route({
@@ -1084,40 +1445,32 @@ async function computeSingleRoute(startPos, endPos, travelMode) {
         if (result && result.routes && result.routes.length > 0) {
             const first = result.routes[0];
             const leg = first.legs && first.legs[0];
+            const rawSteps = (leg && leg.steps) ? leg.steps : [];
+            const steps = rawSteps.map(s => {
+                const nav = s.navigationInstruction || {};
+                const sl = s.startLocation && s.startLocation.latLng;
+                const el = s.endLocation && s.endLocation.latLng;
+                return {
+                    maneuver: String(nav.maneuver || "").toLowerCase().replace(/_/g, "-"),
+                    instruction: nav.instructions || "",
+                    distanceMeters: s.distanceMeters || null,
+                    startLat: sl ? (typeof sl.lat === "function" ? sl.lat() : sl.lat) : startPos.lat,
+                    startLng: sl ? (typeof sl.lng === "function" ? sl.lng() : sl.lng) : startPos.lng,
+                    endLat: el ? (typeof el.lat === "function" ? el.lat() : el.lat) : endPos.lat,
+                    endLng: el ? (typeof el.lng === "function" ? el.lng() : el.lng) : endPos.lng,
+                };
+            });
             return {
                 path: first.path,
                 distanceMeters: leg ? leg.distanceMeters : null,
                 duration: leg ? leg.duration : null,
+                steps,
             };
         }
     } catch (err) {
         console.warn(`Route API (${travelMode}) fallback:`, err);
     }
-
-    // Fallback: DirectionsService
-    return new Promise((resolve) => {
-        const service = new google.maps.DirectionsService();
-        service.route(
-            {
-                origin: startPos,
-                destination: endPos,
-                travelMode: google.maps.TravelMode[travelMode],
-            },
-            (res, status) => {
-                if (status === "OK" && res.routes && res.routes[0]) {
-                    const r = res.routes[0];
-                    const leg = r.legs[0];
-                    resolve({
-                        path: r.overview_path,
-                        distanceMeters: leg.distance ? leg.distance.value : null,
-                        duration: leg.duration ? leg.duration.value : null,
-                    });
-                } else {
-                    resolve(null);
-                }
-            }
-        );
-    });
+    return null;
 }
 
 async function showRoute(startPos, endPos, options = {}) {
@@ -1204,6 +1557,11 @@ async function showRoute(startPos, endPos, options = {}) {
         });
         routePolyline.setMap(map);
 
+        activeRouteSteps = chosen.steps || [];
+        currentStepIndex = 0;
+        requestCompassPermissionIfNeeded();
+        updateTurnByTurnUI(startPos);
+
         if (navMeta && chosen.distanceMeters != null) {
             const modeIcon = activeTravelMode === "WALKING" ? "🚶" : "🚗";
             const distText = chosen.distanceMeters < 1000
@@ -1212,6 +1570,8 @@ async function showRoute(startPos, endPos, options = {}) {
             navMeta.textContent = `${modeIcon} ${distText}${formatDuration(chosen.duration)} · +15 Coin çatma bonusu`;
         }
     } else if (navMeta) {
+        activeRouteSteps = [];
+        currentStepIndex = 0;
         navMeta.textContent = "Marşrut tapılmadı";
     }
 
@@ -1226,11 +1586,19 @@ function cancelRoute() {
     activeRouteDestination = null;
     activeRouteSpot = null;
     activeRouteName = "";
+    activeRouteSteps = [];
+    currentStepIndex = 0;
     navFollowing = false;
+    navCompassRotate = false;
     arrivalRewardClaimed = false;
+    updateNavCompassBtnUI();
+    if (map && typeof map.setHeading === "function") map.setHeading(0);
+    if (map && typeof map.setTilt === "function") map.setTilt(0);
     document.body.classList.remove("nav-active");
     const navHud = document.getElementById("nav-hud");
     if (navHud) navHud.style.display = "none";
+    const turnBanner = document.getElementById("nav-turn-banner");
+    if (turnBanner) turnBanner.style.display = "none";
     const routeInfo = document.getElementById("route-info");
     if (routeInfo) routeInfo.style.display = "none";
     removeCancelRouteButton();

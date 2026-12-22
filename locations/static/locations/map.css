@@ -2538,8 +2538,14 @@ html, body {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 6px;
     flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.nav-hud-controls::-webkit-scrollbar {
+    display: none;
 }
 
 .nav-mode-switch {
@@ -2636,6 +2642,177 @@ html, body {
         height: 26px;
         padding: 0 6px;
         font-size: 11px;
+    }
+}
+
+/* ==========================================================================
+   JİROSKOP / PUSULA YÖN KONİSİ (GOOGLE MAPS MAVİ ŞÜA)
+   ========================================================================== */
+.map-user-heading-cone {
+    position: absolute;
+    width: 112px;
+    height: 112px;
+    left: 50%;
+    top: 50%;
+    margin-left: -56px;
+    margin-top: -56px;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 1;
+    opacity: 0;
+    transform: rotate(0deg);
+    transition: opacity 0.25s ease;
+    background: conic-gradient(
+        from -32deg,
+        rgba(37, 99, 235, 0.0) 0deg,
+        rgba(59, 130, 246, 0.45) 32deg,
+        rgba(37, 99, 235, 0.0) 64deg,
+        transparent 65deg
+    );
+    -webkit-mask-image: radial-gradient(circle, rgba(0,0,0,0) 16px, rgba(0,0,0,0.95) 22px, rgba(0,0,0,0) 56px);
+    mask-image: radial-gradient(circle, rgba(0,0,0,0) 16px, rgba(0,0,0,0.95) 22px, rgba(0,0,0,0) 56px);
+}
+
+.map-user-heading-cone.active {
+    opacity: 1;
+}
+
+.map-user-heading-arrow {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0;
+    height: 0;
+    border-left: 6px solid transparent;
+    border-right: 6px solid transparent;
+    border-bottom: 10px solid #2563eb;
+    filter: drop-shadow(0 1px 2px rgba(255, 255, 255, 0.9));
+}
+
+/* ==========================================================================
+   GOOGLE MAPS TƏRZİ ÜST TURN-BY-TURN DÖNÜŞ BANDI
+   ========================================================================== */
+.nav-turn-banner {
+    position: fixed;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 440px;
+    max-width: calc(100vw - 20px);
+    z-index: 1160;
+    background: linear-gradient(135deg, #065f46, #047857);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 16px;
+    padding: 12px 14px;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.42);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.nav-turn-icon {
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.15);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: #ffffff;
+}
+
+.nav-turn-icon svg {
+    width: 30px;
+    height: 30px;
+    stroke: currentColor;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    fill: none;
+}
+
+.nav-turn-body {
+    min-width: 0;
+    flex: 1;
+}
+
+.nav-turn-dist-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.nav-turn-distance {
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+}
+
+.nav-heading-badge {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 7px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.24);
+    color: #d1fae5;
+    white-space: nowrap;
+}
+
+.nav-turn-text {
+    margin-top: 2px;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.94);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nav-turn-next {
+    margin-top: 4px;
+    font-size: 11.5px;
+    color: #a7f3d0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Naviqasiya aktiv olduqda mobildə üst axtarış və çipləri gizlət ki, xəritə tam açıq olsun */
+@media (max-width: 768px) {
+    body.nav-active .top-search-row,
+    body.nav-active .category-chips {
+        display: none !important;
+    }
+
+    .nav-turn-banner {
+        top: 10px;
+        left: 10px;
+        right: 10px;
+        transform: none;
+        width: auto;
+        max-width: none;
+        padding: 10px 12px;
+        border-radius: 14px;
+    }
+
+    .nav-turn-icon {
+        width: 42px;
+        height: 42px;
+    }
+
+    .nav-turn-distance {
+        font-size: 18px;
+    }
+
+    .nav-turn-text {
+        font-size: 13px;
     }
 }
 

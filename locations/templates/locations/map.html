@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'locations/map.css' %}?v=nav2">
+    <link rel="stylesheet" href="{% static 'locations/map.css' %}?v=nav3">
 </head>
 <body data-theme="{{ user_theme_code|default:'default' }}">
     <!-- Bildirişlər -->
@@ -27,6 +27,19 @@
             }, 4000);
         </script>
     {% endif %}
+
+    <!-- Google Maps Tərzi Üst Dönüş / Turn-by-Turn Naviqasiya Bandı -->
+    <div id="nav-turn-banner" class="nav-turn-banner" style="display:none;" aria-live="polite">
+        <div id="nav-turn-icon" class="nav-turn-icon" aria-hidden="true"></div>
+        <div class="nav-turn-body">
+            <div class="nav-turn-dist-row">
+                <span id="nav-turn-distance" class="nav-turn-distance">Hesablanır...</span>
+                <span id="nav-heading-badge" class="nav-heading-badge" title="Pusula / Jiroskop yönü">🧭 --°</span>
+            </div>
+            <div id="nav-turn-text" class="nav-turn-text">Marşrut yüklənir...</div>
+            <div id="nav-turn-next" class="nav-turn-next" style="display:none;"></div>
+        </div>
+    </div>
 
     <!-- Üst Axtarış Paneli + Mobil Sürətli Düymələr -->
     <div class="top-search-row">
@@ -357,6 +370,7 @@
             </div>
             <div class="nav-action-btns">
                 <button type="button" id="nav-checkin-btn" class="nav-mini-btn nav-mini-accent" style="display:none;">🪙 Ziyarət</button>
+                <button type="button" id="nav-compass-btn" class="nav-mini-btn" title="Jiroskop 3D yönləndirmə (xəritəni baxdığınız tərəfə çevir)">🧭</button>
                 <button type="button" id="nav-follow-btn" class="nav-mini-btn active" title="Mənim ikonumu izlə">📍 İzlə</button>
                 <button type="button" id="nav-overview-btn" class="nav-mini-btn" title="Bütün yolu göstər">🗺️ Yol</button>
                 <button type="button" id="nav-details-btn" class="nav-mini-btn" title="Məkan detalları">ℹ️</button>
@@ -416,7 +430,7 @@
         const defaultAvatarUrl = "{% static 'locations/maps-and-flags.png' %}";
         let shareLiveLocation = {{ user_share_live_location|yesno:"true,false" }};
     </script>
-    <script src="{% static 'locations/map.js' %}?v=nav1"></script>
+    <script src="{% static 'locations/map.js' %}?v=nav3"></script>
     <script
         src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places,geometry,routes,marker&callback=initMap"
         async

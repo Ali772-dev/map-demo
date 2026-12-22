@@ -196,6 +196,11 @@ window.initMap = async function () {
         addMarker({ lat: e.latLng.lat(), lng: e.latLng.lng() }, true);
     });
 
+    // Xəritə çox uzaqlaşdırıldıqda (zoom < 13) coin simgələri üst-üstə düşməsin deyə gizlət
+    map.addListener("zoom_changed", () => {
+        applyCategoryFilter();
+    });
+
     setupSearchBar();
     setupCategoryChips();
     setupRouteModeTabs();
@@ -290,11 +295,15 @@ function setupCategoryChips() {
     });
 }
 
+const MIN_SPOT_ZOOM = 13;
+
 function applyCategoryFilter() {
+    const currentZoom = map ? map.getZoom() : 15;
+    const zoomOk = currentZoom == null || currentZoom >= MIN_SPOT_ZOOM;
     coins.forEach(coin => {
         if (!coin.marker) return;
-        const visible = activeCategory === "all" || coin.category === activeCategory;
-        coin.marker.map = visible ? map : null;
+        const categoryOk = activeCategory === "all" || coin.category === activeCategory;
+        coin.marker.map = (zoomOk && categoryOk) ? map : null;
     });
 }
 

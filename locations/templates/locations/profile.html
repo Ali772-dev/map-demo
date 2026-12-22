@@ -397,6 +397,56 @@
             grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
             gap: 24px;
         }
+        .profile-tabs {
+            display: flex;
+            gap: 8px;
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            padding-bottom: 4px;
+            scrollbar-width: none;
+        }
+        .profile-tabs::-webkit-scrollbar { display: none; }
+        .profile-tab-btn {
+            height: 38px;
+            padding: 0 16px;
+            border-radius: 999px;
+            border: 1px solid var(--gq-border);
+            background: var(--gq-card);
+            color: var(--gq-text-secondary);
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            transition: background-color 140ms var(--gq-ease), color 140ms var(--gq-ease), border-color 140ms var(--gq-ease);
+        }
+        .profile-tab-btn:hover {
+            background: var(--gq-raised);
+            color: var(--gq-text);
+        }
+        .profile-tab-btn.active {
+            background: var(--gq-text);
+            color: var(--gq-deep);
+            border-color: var(--gq-text);
+            font-weight: 600;
+        }
+        .profile-tab-badge {
+            background: var(--gq-negative);
+            color: #ffffff;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 1px 6px;
+            border-radius: 999px;
+        }
+        .profile-tab-pane {
+            display: none;
+        }
+        .profile-tab-pane.active {
+            display: block;
+        }
         .list-item {
             display: flex;
             justify-content: space-between;
@@ -608,7 +658,27 @@
         </section>
 
         {% if is_owner %}
-        <!-- Dostlar & Dostluq İstəkləri -->
+        <!-- Profil Sekmələri -->
+        <nav class="profile-tabs" aria-label="Profil bölmələri">
+            <button type="button" class="profile-tab-btn active" data-profile-tab="friends" onclick="switchProfileTab('friends')">
+                👥 Dostlar ({{ friends_profiles|length }})
+                {% if incoming_requests %}
+                    <span class="profile-tab-badge">{{ incoming_requests|length }}</span>
+                {% endif %}
+            </button>
+            <button type="button" class="profile-tab-btn" data-profile-tab="titles" onclick="switchProfileTab('titles')">
+                🏅 Nailiyyət ünvanları
+            </button>
+            <button type="button" class="profile-tab-btn" data-profile-tab="design" onclick="switchProfileTab('design')">
+                🎨 Profil dizaynı
+            </button>
+            <button type="button" class="profile-tab-btn" data-profile-tab="activity" onclick="switchProfileTab('activity')">
+                📜 Aktivlik & Tarixçə
+            </button>
+        </nav>
+
+        <!-- Sekmə 1: Dostlar & Dostluq İstəkləri -->
+        <div class="profile-tab-pane active" data-profile-pane="friends">
         <section class="panel">
             <div class="panel-header">
                 <h3>Dostlar ({{ friends_profiles|length }})</h3>
@@ -659,8 +729,10 @@
                 <p style="font-size:13px; color:var(--gq-text-muted); margin:6px 0 0;">Hələ dostunuz yoxdur. Yuxarıdakı axtarışdan istifadəçi tapıb dostluq istəyi göndərə bilərsiniz.</p>
             {% endfor %}
         </section>
+        </div>
 
-        <!-- Nailiyyət Ünvanları -->
+        <!-- Sekmə 2: Nailiyyət Ünvanları -->
+        <div class="profile-tab-pane" data-profile-pane="titles">
         <section class="panel">
             <div class="panel-header">
                 <h3>Nailiyyət ünvanları</h3>
@@ -700,8 +772,10 @@
                 {% endfor %}
             </div>
         </section>
+        </div>
 
-        <!-- Envanter & Profil Dizaynı -->
+        <!-- Sekmə 3: Envanter & Profil Dizaynı -->
+        <div class="profile-tab-pane" data-profile-pane="design">
         <section class="panel">
             <div class="panel-header">
                 <h3>Profil dizaynı və envanter</h3>
@@ -756,9 +830,11 @@
                 {% endfor %}
             </div>
         </section>
+        </div>
         {% endif %}
 
-        <!-- Ziyarətlər & Tapşırıqlar / Tarixçə -->
+        <!-- Sekmə 4 (Sahib) / Standart Görünüş (Ziyarətçi): Ziyarətlər & Tarixçə -->
+        <div class="{% if is_owner %}profile-tab-pane{% endif %}" {% if is_owner %}data-profile-pane="activity"{% endif %}>
         <div class="two-col">
             <section class="panel">
                 <div class="panel-header">
@@ -812,6 +888,7 @@
                 {% endfor %}
             </section>
             {% endif %}
+        </div>
         </div>
     </main>
 
@@ -976,6 +1053,29 @@
                     }
                 });
         }
+
+        function switchProfileTab(tabName) {
+            document.querySelectorAll(".profile-tab-btn").forEach(btn => {
+                btn.classList.toggle("active", btn.dataset.profileTab === tabName);
+            });
+            document.querySelectorAll(".profile-tab-pane").forEach(pane => {
+                pane.classList.toggle("active", pane.dataset.profilePane === tabName);
+            });
+            try {
+                sessionStorage.setItem("gq_profile_tab", tabName);
+            } catch (e) {}
+        }
+
+        (function restoreProfileTab() {
+            const hasTabs = document.querySelector(".profile-tab-btn");
+            if (!hasTabs) return;
+            try {
+                const saved = sessionStorage.getItem("gq_profile_tab");
+                if (saved && document.querySelector(`.profile-tab-btn[data-profile-tab="${saved}"]`)) {
+                    switchProfileTab(saved);
+                }
+            } catch (e) {}
+        })();
     </script>
 </body>
 </html>

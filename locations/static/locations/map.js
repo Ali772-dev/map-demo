@@ -17,6 +17,7 @@ let activeRouteName = "";
 let activeRouteSpot = null;
 let navFollowing = false;
 let navCompassRotate = false;
+let currentRoadHeading = null;
 let navVoiceEnabled = false;
 let lastSpokenStepIdx = -1;
 let lastRerouteTime = 0;
@@ -271,13 +272,33 @@ window.initMap = async function () {
             if (userPos) {
                 if (activeRouteDestination) {
                     navFollowing = true;
-                    navCompassRotate = true;
                     updateNavFollowBtnUI();
-                    updateNavCompassBtnUI();
-                    applyNavCamera(userPos, 18);
+                    if (activeTravelMode === "DRIVING") {
+                        navCompassRotate = true;
+                        updateNavCompassBtnUI();
+                        const roadInfo = getRouteRoadInfo(userPos);
+                        if (roadInfo && roadInfo.roadBearing != null) {
+                            currentRoadHeading = roadInfo.roadBearing;
+                        }
+                        applyNavCamera(userPos, 18, currentRoadHeading);
+                    } else {
+                        // Piyada: tək səfərlik üzərinə gəl və o an baxdığın / yol yönünə hizala (davamlı fırlatma yoxdur)
+                        navCompassRotate = false;
+                        updateNavCompassBtnUI();
+                        const oneShotHeading = deviceHeading != null
+                            ? deviceHeading
+                            : (getRouteRoadInfo(userPos)?.roadBearing ?? null);
+                        applyNavCamera(userPos, 18, oneShotHeading);
+                    }
                 } else {
-                    map.panTo(userPos);
-                    map.setZoom(16);
+                    const oneShotHeading = deviceHeading != null ? deviceHeading : 0;
+                    if (typeof map.moveCamera === "function") {
+                        lastProgrammaticHeadingTime = performance.now();
+                        map.moveCamera({ center: userPos, zoom: 17, tilt: 30, heading: oneShotHeading });
+                    } else {
+                        map.panTo(userPos);
+                        map.setZoom(17);
+                    }
                 }
                 clearURLParams();
             } else {
@@ -635,7 +656,7 @@ function getCardinalLabel(deg) {
 
 const NAV_TILT_DEG = 30;
 
-function applyNavCamera(centerPos, targetZoom = null) {
+function applyNavCamera(centerPos, targetZoom = null, explicitHeading = null) {
     if (!map) return;
     lastProgrammaticHeadingTime = performance.now();
     const cam = {};
@@ -643,8 +664,10 @@ function applyNavCamera(centerPos, targetZoom = null) {
     if (targetZoom != null) cam.zoom = targetZoom;
     if (activeRouteDestination && navFollowing) {
         cam.tilt = NAV_TILT_DEG;
-        if (navCompassRotate && deviceHeading != null) {
-            cam.heading = deviceHeading;
+        if (explicitHeading != null) {
+            cam.heading = explicitHeading;
+        } else if (activeTravelMode === "DRIVING" && navCompassRotate && currentRoadHeading != null) {
+            cam.heading = currentRoadHeading;
         }
     }
     if (typeof map.moveCamera === "function") {
@@ -667,17 +690,7 @@ function applyHeadingToUI(rawDeg) {
         badge.textContent = `🧭 ${getCardinalLabel(deviceHeading)}`;
     }
 
-    // Yalnız yol tarifi aktiv olduqda və karakterə sabitləndikdə (navFollowing) xəritə pusulaya uyğun 30° əyilmə ilə dönsün
-    if (navCompassRotate && navFollowing && activeRouteDestination && map) {
-        lastProgrammaticHeadingTime = performance.now();
-        if (typeof map.moveCamera === "function") {
-            map.moveCamera({ heading: deviceHeading, tilt: NAV_TILT_DEG });
-        } else if (typeof map.setHeading === "function") {
-            map.setHeading(deviceHeading);
-            if (typeof map.setTilt === "function") map.setTilt(NAV_TILT_DEG);
-        }
-    }
-
+    // Xəritə yalnız Avtomobil modunda YOLUN istiqamətinə görə dönür; jiroskop yalnız karakterin mavi işığını çevirir
     const cone = document.getElementById("user-heading-cone");
     if (cone) {
         cone.classList.add("active");
@@ -1014,10 +1027,24 @@ function setupNavHudControls() {
                 return;
             }
             navFollowing = true;
-            navCompassRotate = true;
             updateNavFollowBtnUI();
-            updateNavCompassBtnUI();
-            applyNavCamera(userPos, 18);
+            if (activeTravelMode === "DRIVING") {
+                navCompassRotate = true;
+                updateNavCompassBtnUI();
+                const roadInfo = getRouteRoadInfo(userPos);
+                if (roadInfo && roadInfo.roadBearing != null) {
+                    currentRoadHeading = roadInfo.roadBearing;
+                }
+                applyNavCamera(userPos, 18, currentRoadHeading);
+            } else {
+                // Piyada modunda bir dəfə üzərinə gəlib baxdığı / yol yönünə hizalanır
+                navCompassRotate = false;
+                updateNavCompassBtnUI();
+                const oneShotHeading = deviceHeading != null
+                    ? deviceHeading
+                    : (getRouteRoadInfo(userPos)?.roadBearing ?? null);
+                applyNavCamera(userPos, 18, oneShotHeading);
+            }
         };
     }
 
@@ -1048,8 +1075,20 @@ function setupNavHudControls() {
                 navFollowing = true;
                 updateNavFollowBtnUI();
                 const userPos = getMarkerLatLng(userMarker);
-                applyNavCamera(userPos, 18);
-                showTopNotification("🧭 Pusula 30° canlı yönləndirmə aktivdir!", "info");
+                const roadInfo = userPos ? getRouteRoadInfo(userPos) : null;
+                if (roadInfo && roadInfo.roadBearing != null) {
+                    currentRoadHeading = roadInfo.roadBearing;
+                }
+                const targetH = activeTravelMode === "DRIVING"
+                    ? (currentRoadHeading ?? deviceHeading)
+                    : (deviceHeading ?? currentRoadHeading);
+                applyNavCamera(userPos, 18, targetH);
+                showTopNotification(
+                    activeTravelMode === "DRIVING"
+                        ? "🚗 Yola uyğun 30° avtomatik yönləndirmə aktivdir!"
+                        : "🚶 Baxdığınız yönə hizalandı.",
+                    "info"
+                );
             } else {
                 lastProgrammaticHeadingTime = performance.now();
                 if (typeof map.moveCamera === "function") {
@@ -1464,13 +1503,14 @@ function filterGpsPosition(rawLat, rawLng, rawAccuracy, speedMps, timestampMs) {
     return { lat: gpsKalman.lat, lng: gpsKalman.lng, accuracy: acc, rejected: false };
 }
 
-function snapToRouteIfClose(pos, maxSnapMeters = 22) {
-    if (!routePolyline || !google.maps.geometry || !google.maps.geometry.spherical) return pos;
+function getRouteRoadInfo(pos, maxSnapMeters = 25) {
+    if (!routePolyline || !google.maps.geometry || !google.maps.geometry.spherical) return null;
     const path = routePolyline.getPath();
-    if (!path || path.getLength() < 2) return pos;
+    if (!path || path.getLength() < 2) return null;
 
     let bestPt = null;
     let bestDist = Infinity;
+    let bestSegIdx = 0;
     const cosLat = Math.cos(pos.lat * Math.PI / 180);
 
     for (let i = 0; i < path.getLength() - 1; i++) {
@@ -1494,10 +1534,37 @@ function snapToRouteIfClose(pos, maxSnapMeters = 22) {
         if (d < bestDist) {
             bestDist = d;
             bestPt = { lat: projLat, lng: projLng };
+            bestSegIdx = i;
         }
     }
 
-    return (bestPt && bestDist <= maxSnapMeters) ? bestPt : pos;
+    if (!bestPt) return null;
+
+    // Yolun irəli istiqamət bucağını (bearing) ~18m irəlidəki nöqtəyə görə hesabla (düz yolda sabit, dönəndə və dairədə hamar!)
+    const fromLatLng = new google.maps.LatLng(bestPt.lat, bestPt.lng);
+    let lookAheadLatLng = path.getAt(Math.min(bestSegIdx + 1, path.getLength() - 1));
+    let accum = google.maps.geometry.spherical.computeDistanceBetween(fromLatLng, lookAheadLatLng);
+    let idx = bestSegIdx + 1;
+    while (accum < 18 && idx < path.getLength() - 1) {
+        const nextPt = path.getAt(idx + 1);
+        accum += google.maps.geometry.spherical.computeDistanceBetween(lookAheadLatLng, nextPt);
+        lookAheadLatLng = nextPt;
+        idx += 1;
+    }
+
+    const rawBearing = google.maps.geometry.spherical.computeHeading(fromLatLng, lookAheadLatLng);
+    const roadBearing = normalizeHeading(rawBearing);
+
+    return {
+        snappedPos: bestDist <= maxSnapMeters ? bestPt : pos,
+        distMeters: bestDist,
+        roadBearing,
+    };
+}
+
+function snapToRouteIfClose(pos, maxSnapMeters = 22) {
+    const info = getRouteRoadInfo(pos, maxSnapMeters);
+    return info ? info.snappedPos : pos;
 }
 
 function handleGpsFix(rawLat, rawLng, rawAccuracy, speedMps, rawHeading, timestampMs, skipCenter = false) {
@@ -1590,7 +1657,15 @@ function handleGpsFix(rawLat, rawLng, rawAccuracy, speedMps, rawHeading, timesta
             lastDisplayedUserPos = pos;
             smoothMoveMarker(userMarker, pos);
             if (navFollowing && activeRouteDestination) {
-                map.panTo(pos);
+                if (activeTravelMode === "DRIVING" && navCompassRotate) {
+                    const roadInfo = getRouteRoadInfo(pos);
+                    if (roadInfo && roadInfo.roadBearing != null) {
+                        currentRoadHeading = smoothAngle(currentRoadHeading, roadInfo.roadBearing, 0.35);
+                    }
+                    applyNavCamera(pos, null, currentRoadHeading);
+                } else {
+                    map.panTo(pos);
+                }
             }
         }
     }
@@ -1920,14 +1995,17 @@ async function showRoute(startPos, endPos, options = {}) {
         updateNavFollowBtnUI();
     }
 
-    // Google Maps kimi dərhal öz ikonumuzun üzərinə yaxınlaş və canlı 30° pusula izləməsinə başla
+    // Avtomobil modunda yola uyğun avtomatik 30° yönləndirmə, Piyada modunda isə yalnız tək səfərlik hizalanma
     if (!options.isReroute) {
-        navCompassRotate = true;
+        navCompassRotate = (activeTravelMode === "DRIVING");
         updateNavCompassBtnUI();
         lastSpokenStepIdx = -1;
     }
     if (map && startPos) {
-        applyNavCamera(startPos, 18);
+        const initHeading = activeTravelMode === "DRIVING"
+            ? currentRoadHeading
+            : (deviceHeading ?? currentRoadHeading);
+        applyNavCamera(startPos, 18, initHeading);
     }
 
     const [drivingRoute, walkingRoute] = await Promise.all([
@@ -1968,6 +2046,16 @@ async function showRoute(startPos, endPos, options = {}) {
 
         activeRouteSteps = chosen.steps || [];
         currentStepIndex = 0;
+        const startRoadInfo = getRouteRoadInfo(startPos);
+        if (startRoadInfo && startRoadInfo.roadBearing != null) {
+            currentRoadHeading = startRoadInfo.roadBearing;
+            if (navFollowing) {
+                const targetH = activeTravelMode === "DRIVING"
+                    ? currentRoadHeading
+                    : (deviceHeading ?? currentRoadHeading);
+                applyNavCamera(startPos, 18, targetH);
+            }
+        }
         requestCompassPermissionIfNeeded();
         updateTurnByTurnUI(startPos);
 

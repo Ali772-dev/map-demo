@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'locations/map.css' %}?v=nav1">
+    <link rel="stylesheet" href="{% static 'locations/map.css' %}?v=nav2">
 </head>
 <body data-theme="{{ user_theme_code|default:'default' }}">
     <!-- Bildirişlər -->
@@ -140,12 +140,12 @@
 
             <div class="sidebar-actions">
                 <button type="button" id="sidebar-checkin-btn" class="btn btn-checkin" style="display:none;">Ziyarət et və coin al</button>
-                <button type="button" id="sidebar-favorite-btn" class="btn btn-favorite">Favoritə əlavə et</button>
                 <div class="route-mode-tabs">
                     <button type="button" class="route-mode-btn active" data-mode="DRIVING">Avtomobil</button>
                     <button type="button" class="route-mode-btn" data-mode="WALKING">Piyada</button>
                 </div>
                 <button type="button" id="sidebar-directions-btn" class="btn btn-primary">Yol tarifi al</button>
+                <button type="button" id="sidebar-favorite-btn" class="btn btn-favorite">Favoritə əlavə et</button>
                 <button type="button" id="sidebar-remove-marker-btn" class="btn btn-subtle">Sancağı sil</button>
                 {% if user.is_superuser %}
                     <button type="button" id="admin-delete-spot-btn" class="btn" style="display:none; background:rgba(229,72,77,0.16); color:#f87171; border:1px solid rgba(229,72,77,0.35);">🗑️ Admin: Bu Məkanı Sil</button>

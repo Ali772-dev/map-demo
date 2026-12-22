@@ -84,7 +84,14 @@ function formatDuration(durationValue) {
     return ` (${hrs} saat ${rem} dəq)`;
 }
 
+let lastKnownCoins = null;
+
 function updateWalletUI(newBalance, totalEarned) {
+    const bumped = lastKnownCoins !== null && newBalance !== undefined && Number(newBalance) !== Number(lastKnownCoins);
+    if (newBalance !== undefined) {
+        lastKnownCoins = Number(newBalance);
+    }
+
     const navCount = document.getElementById("navbar-coin-count");
     if (navCount && newBalance !== undefined) {
         navCount.textContent = newBalance;
@@ -97,6 +104,10 @@ function updateWalletUI(newBalance, totalEarned) {
     if (modalBalance && newBalance !== undefined) {
         modalBalance.textContent = newBalance;
     }
+    const profileBalance = document.getElementById("profile-modal-balance");
+    if (profileBalance && newBalance !== undefined) {
+        profileBalance.textContent = newBalance;
+    }
     const shopBalance = document.getElementById("shop-balance");
     if (shopBalance && newBalance !== undefined) {
         shopBalance.textContent = newBalance;
@@ -105,6 +116,54 @@ function updateWalletUI(newBalance, totalEarned) {
     if (modalTotal && totalEarned !== undefined) {
         modalTotal.textContent = totalEarned;
     }
+    const profileTotal = document.getElementById("profile-modal-total");
+    if (profileTotal && totalEarned !== undefined) {
+        profileTotal.textContent = totalEarned;
+    }
+
+    if (bumped) {
+        document.querySelectorAll(".coin-badge").forEach(el => {
+            el.classList.remove("coin-updated");
+            void el.offsetWidth;
+            el.classList.add("coin-updated");
+        });
+    }
+}
+
+function syncLiveUserState() {
+    if (typeof isUserAuthenticated === "undefined" || !isUserAuthenticated) return;
+    fetch("/locations/live-state/", { cache: "no-store" })
+        .then(res => (res.ok ? res.json() : null))
+        .then(data => {
+            if (!data) return;
+            updateWalletUI(data.coins, data.total_earned);
+        })
+        .catch(() => {});
+}
+
+function startLiveStateSync() {
+    if (typeof isUserAuthenticated === "undefined" || !isUserAuthenticated) return;
+    syncLiveUserState();
+    setInterval(() => {
+        if (!document.hidden) {
+            syncLiveUserState();
+            refreshQuestBadge();
+        }
+    }, 8000);
+
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) {
+            syncLiveUserState();
+            refreshQuestBadge();
+        }
+    });
+    window.addEventListener("pageshow", () => {
+        syncLiveUserState();
+        refreshQuestBadge();
+    });
+    window.addEventListener("focus", () => {
+        syncLiveUserState();
+    });
 }
 
 function escapeHtml(str) {
@@ -273,6 +332,7 @@ window.initMap = async function () {
     loadCoinsFromBackend();
     trackUserLocation(focusFavorite);
     refreshQuestBadge();
+    startLiveStateSync();
 
     const myLocBtn = document.getElementById("my-location-btn");
     if (myLocBtn) {

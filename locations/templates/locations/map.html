@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'locations/map.css' %}?v=nav13">
+    <link rel="stylesheet" href="{% static 'locations/map.css' %}?v=nav14">
 </head>
 <body data-theme="{{ user_theme_code|default:'default' }}">
     <!-- Bildirişlər -->
@@ -274,11 +274,11 @@
             <div class="wallet-stats-grid" style="margin-bottom:16px;">
                 <div class="stat-box highlight">
                     <div class="stat-label">Cari balans</div>
-                    <div class="stat-value">{{ user.wallet.coins }} Coin</div>
+                    <div class="stat-value"><span id="profile-modal-balance">{{ user.wallet.coins }}</span> Coin</div>
                 </div>
                 <div class="stat-box">
                     <div class="stat-label">Ümumi qazanılan</div>
-                    <div class="stat-value">{{ user.wallet.total_earned }} Coin</div>
+                    <div class="stat-value"><span id="profile-modal-total">{{ user.wallet.total_earned }}</span> Coin</div>
                 </div>
             </div>
 
@@ -468,7 +468,7 @@
         const defaultAvatarUrl = "{% static 'locations/maps-and-flags.png' %}";
         let shareLiveLocation = {{ user_share_live_location|yesno:"true,false" }};
     </script>
-    <script src="{% static 'locations/map.js' %}?v=nav13"></script>
+    <script src="{% static 'locations/map.js' %}?v=nav14"></script>
     <script
         src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places,geometry,routes,marker&callback=initMap"
         async

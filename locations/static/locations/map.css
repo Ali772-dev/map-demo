@@ -3113,6 +3113,16 @@ html, body {
     }
 }
 
+@keyframes coinBump {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.16); border-color: var(--primary); }
+    100% { transform: scale(1); }
+}
+
+.coin-badge.coin-updated {
+    animation: coinBump 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
         animation-duration: 0.01ms !important;

@@ -2911,3 +2911,17 @@ def admin_all_locations_view(request):
             "frame_url": p.active_frame.image.url if (p.active_frame and p.active_frame.image) else "",
         })
     return JsonResponse({"players": players})
+
+
+# -----------------------------
+# Canlı Balans & Bildiriş Sinxronizasiyası (Səhifə Yeniləmədən)
+# -----------------------------
+@login_required
+def live_state_view(request):
+    wallet, _ = CoinWallet.objects.get_or_create(user=request.user)
+    pending_friends = Friendship.objects.filter(to_user=request.user, status='pending').count()
+    return JsonResponse({
+        "coins": wallet.coins,
+        "total_earned": wallet.total_earned,
+        "pending_friends": pending_friends,
+    })

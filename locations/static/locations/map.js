@@ -1573,8 +1573,8 @@ function handleGpsFix(rawLat, rawLng, rawAccuracy, speedMps, rawHeading, timesta
 
     let pos = { lat: filtered.lat, lng: filtered.lng };
 
-    // Aktiv yol tarifi zamanı yola 22m daxilindəsə xəttə hamar yapışdır (Google Maps kimi)
-    if (activeRouteDestination && routePolyline) {
+    // Yalnız Avtomobil yol tarifi zamanı yola 22m daxilindəsə xəttə hamar yapışdır; Piyada modunda real olduğun yeri göstər
+    if (activeRouteDestination && routePolyline && activeTravelMode === "DRIVING") {
         pos = snapToRouteIfClose(pos, 22);
     }
 

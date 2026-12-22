@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'locations/map.css' %}?v=nav8">
+    <link rel="stylesheet" href="{% static 'locations/map.css' %}?v=nav13">
 </head>
 <body data-theme="{{ user_theme_code|default:'default' }}">
     <!-- Bildirişlər -->
@@ -373,6 +373,21 @@
         </div>
     {% endif %}
 
+    <!-- Yolüstü Dayanacaq Əlavə Et Mini-Kartı (Naviqasiya zamanı xəritəyə toxunanda) -->
+    <div id="nav-add-stop-bar" class="nav-add-stop-bar" style="display:none;">
+        <div class="nav-add-stop-info">
+            <span class="nav-stop-preview-dot" aria-hidden="true"></span>
+            <div class="nav-add-stop-texts">
+                <strong id="nav-add-stop-name">Seçilmiş nöqtə</strong>
+                <span id="nav-add-stop-sub">Yolüstü dayanacaq kimi əlavə olunsun?</span>
+            </div>
+        </div>
+        <div class="nav-add-stop-actions">
+            <button type="button" id="nav-confirm-add-stop-btn" class="nav-confirm-stop-btn">➕ Əlavə et</button>
+            <button type="button" id="nav-cancel-add-stop-btn" class="nav-cancel-stop-btn" aria-label="Bağla">✕</button>
+        </div>
+    </div>
+
     <!-- Google Maps Tərzi Kompakt Naviqasiya Paneli (Yol tarifi aktiv olanda) -->
     <div id="nav-hud" class="nav-hud" style="display:none;" aria-live="polite">
         <div class="nav-hud-top">
@@ -385,6 +400,7 @@
             </div>
             <button type="button" id="nav-stop-btn" class="nav-stop-btn" title="Naviqasiyanı bitir" aria-label="Naviqasiyanı bitir">Bitir</button>
         </div>
+        <div id="nav-stops-row" class="nav-stops-row" style="display:none;"></div>
         <div class="nav-hud-controls">
             <div class="nav-mode-switch">
                 <button type="button" class="nav-mode-btn active" data-nav-mode="DRIVING">🚗 Avto</button>
@@ -452,7 +468,7 @@
         const defaultAvatarUrl = "{% static 'locations/maps-and-flags.png' %}";
         let shareLiveLocation = {{ user_share_live_location|yesno:"true,false" }};
     </script>
-    <script src="{% static 'locations/map.js' %}?v=nav12"></script>
+    <script src="{% static 'locations/map.js' %}?v=nav13"></script>
     <script
         src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places,geometry,routes,marker&callback=initMap"
         async

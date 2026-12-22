@@ -2923,6 +2923,196 @@ html, body {
     }
 }
 
+/* ==========================================================================
+   YOLÜSTÜ DAYANACAQ (WAYPOINTS: BOŞ DAİRƏ / A, B, C) & ƏLAVƏ ET KARTI
+   ========================================================================== */
+.route-stop-marker {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 2.5px solid #18181b;
+    color: #111827;
+    font-family: 'Instrument Sans', -apple-system, sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+    user-select: none;
+}
+
+.route-stop-marker.is-single {
+    width: 20px;
+    height: 20px;
+    border-width: 3px;
+    background: #ffffff;
+}
+
+.route-stop-marker.is-preview {
+    width: 22px;
+    height: 22px;
+    border: 3px solid #2563eb;
+    background: #ffffff;
+    box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.25);
+}
+
+.nav-add-stop-bar {
+    position: fixed;
+    left: 16px;
+    bottom: 136px;
+    width: 380px;
+    max-width: calc(100vw - 32px);
+    z-index: 1155;
+    background: var(--surface-solid);
+    border: 1px solid rgba(59, 130, 246, 0.45);
+    border-radius: 14px;
+    padding: 10px 12px;
+    box-shadow: var(--shadow-lg);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    color: var(--text-main);
+}
+
+.nav-add-stop-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+}
+
+.nav-stop-preview-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 3px solid #2563eb;
+    flex-shrink: 0;
+}
+
+.nav-add-stop-texts {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.nav-add-stop-texts strong {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-main);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nav-add-stop-texts span {
+    font-size: 11.5px;
+    color: var(--text-secondary);
+}
+
+.nav-add-stop-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.nav-confirm-stop-btn {
+    height: 32px;
+    padding: 0 11px;
+    border-radius: 8px;
+    border: none;
+    background: #2563eb;
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.nav-cancel-stop-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-raised);
+    color: var(--text-secondary);
+    font-size: 13px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.nav-stops-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-bottom: 8px;
+    padding-bottom: 2px;
+}
+
+.nav-stops-row::-webkit-scrollbar {
+    display: none;
+}
+
+.nav-stop-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: #141415;
+    border: 1px solid var(--border-strong);
+    color: var(--text-main);
+    font-size: 11.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.nav-stop-chip-letter {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #ffffff;
+    color: #111827;
+    font-size: 10px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.nav-stop-chip-rm {
+    border: none;
+    background: transparent;
+    color: #f87171;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    padding: 0 0 0 2px;
+    line-height: 1;
+}
+
+@media (max-width: 768px) {
+    .nav-add-stop-bar {
+        left: 8px;
+        right: 8px;
+        bottom: 186px;
+        width: auto;
+        max-width: none;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
         animation-duration: 0.01ms !important;

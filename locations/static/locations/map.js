@@ -15,6 +15,10 @@ let activeTravelMode = "DRIVING";
 let activeRouteDestination = null;
 let activeRouteName = "";
 let activeRouteSpot = null;
+let routeWaypoints = [];
+let routeStopMarkers = [];
+let pendingStopCandidate = null;
+let pendingStopPreviewMarker = null;
 let navFollowing = false;
 let navCompassRotate = false;
 let currentRoadHeading = null;
@@ -234,8 +238,9 @@ window.initMap = async function () {
             suppressNextMapClick = false;
             return;
         }
-        // Aktiv yol tarifi (naviqasiya) zamanı xəritəyə toxunanda təsadüfi sancaq qoymasın (Google Maps kimi)
+        // Aktiv yol tarifi zamanı xəritəyə toxunanda "Yolüstü dayanacaq əlavə et" mini-kartı açılsın
         if (activeRouteDestination) {
+            openAddStopPrompt({ lat: e.latLng.lat(), lng: e.latLng.lng() });
             return;
         }
         addMarker({ lat: e.latLng.lat(), lng: e.latLng.lng() }, true);
@@ -558,7 +563,7 @@ function setupRouteModeTabs() {
 
             const userPos = getMarkerLatLng(userMarker);
             if (activeRouteDestination && userPos) {
-                showRoute(userPos, activeRouteDestination, { name: activeRouteName, spot: activeRouteSpot });
+                showRoute(userPos, activeRouteDestination, { name: activeRouteName, spot: activeRouteSpot, keepWaypoints: true });
             }
         });
     });
@@ -1009,7 +1014,7 @@ function setupNavHudControls() {
             syncTravelModeUI(btn.dataset.navMode || "DRIVING");
             const userPos = getMarkerLatLng(userMarker);
             if (activeRouteDestination && userPos) {
-                showRoute(userPos, activeRouteDestination, { name: activeRouteName, spot: activeRouteSpot });
+                showRoute(userPos, activeRouteDestination, { name: activeRouteName, spot: activeRouteSpot, keepWaypoints: true });
             }
         });
     });
@@ -1153,7 +1158,159 @@ function setupNavHudControls() {
             collectCoin(activeRouteSpot, userPos, true);
         };
     }
+
+    const confirmStopBtn = document.getElementById("nav-confirm-add-stop-btn");
+    if (confirmStopBtn) {
+        confirmStopBtn.onclick = () => confirmAddPendingStop();
+    }
+    const cancelStopBtn = document.getElementById("nav-cancel-add-stop-btn");
+    if (cancelStopBtn) {
+        cancelStopBtn.onclick = () => dismissAddStopPrompt();
+    }
 }
+
+// ================================
+// YOLÜSTÜ DAYANACAQLAR (BOŞ DAİRƏ / A, B, C)
+// ================================
+function clearRouteStopMarkers() {
+    routeStopMarkers.forEach(m => { m.map = null; });
+    routeStopMarkers = [];
+}
+
+function createRouteStopMarkerEl(labelText, extraClass = "") {
+    const el = document.createElement("div");
+    el.className = `route-stop-marker${extraClass ? " " + extraClass : ""}`;
+    if (labelText) el.textContent = labelText;
+    return el;
+}
+
+function renderRouteStopMarkersAndChips() {
+    clearRouteStopMarkers();
+    const stopsRow = document.getElementById("nav-stops-row");
+
+    if (!activeRouteDestination) {
+        if (stopsRow) { stopsRow.style.display = "none"; stopsRow.innerHTML = ""; }
+        return;
+    }
+
+    const allStops = [
+        ...routeWaypoints.map(w => ({ lat: w.lat, lng: w.lng, name: w.name || "Dayanacaq", isWaypoint: true })),
+        { lat: activeRouteDestination.lat, lng: activeRouteDestination.lng, name: activeRouteName || "Hədəf", isWaypoint: false },
+    ];
+
+    if (allStops.length === 1) {
+        // Tək nöqtə varsa Google Maps kimi boş ağ dairə göstər
+        const dest = allStops[0];
+        const m = new google.maps.marker.AdvancedMarkerElement({
+            position: { lat: dest.lat, lng: dest.lng },
+            map: map,
+            title: dest.name,
+            content: createRouteStopMarkerEl("", "is-single"),
+        });
+        routeStopMarkers.push(m);
+        if (stopsRow) { stopsRow.style.display = "none"; stopsRow.innerHTML = ""; }
+        return;
+    }
+
+    // 2 və ya daha çox nöqtə varsa A, B, C, ... dairələri göstər
+    const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    allStops.forEach((st, idx) => {
+        const letter = letters[idx] || String(idx + 1);
+        const m = new google.maps.marker.AdvancedMarkerElement({
+            position: { lat: st.lat, lng: st.lng },
+            map: map,
+            title: `${letter}: ${st.name}`,
+            content: createRouteStopMarkerEl(letter),
+        });
+        routeStopMarkers.push(m);
+    });
+
+    if (stopsRow) {
+        stopsRow.style.display = "flex";
+        stopsRow.innerHTML = allStops.map((st, idx) => {
+            const letter = letters[idx] || String(idx + 1);
+            const rmBtn = st.isWaypoint
+                ? `<button type="button" class="nav-stop-chip-rm" onclick="removeRouteWaypoint(${idx})" title="Dayanacağı sil">×</button>`
+                : "";
+            return `<span class="nav-stop-chip"><span class="nav-stop-chip-letter">${letter}</span><span>${escapeHtml(st.name)}</span>${rmBtn}</span>`;
+        }).join("");
+    }
+}
+
+function openAddStopPrompt(pos, presetName = null) {
+    dismissAddStopPrompt();
+    if (!activeRouteDestination) return;
+
+    pendingStopCandidate = { lat: pos.lat, lng: pos.lng, name: presetName || "Yolüstü nöqtə" };
+    pendingStopPreviewMarker = new google.maps.marker.AdvancedMarkerElement({
+        position: pos,
+        map: map,
+        title: pendingStopCandidate.name,
+        content: createRouteStopMarkerEl("", "is-preview"),
+    });
+
+    const bar = document.getElementById("nav-add-stop-bar");
+    const nameEl = document.getElementById("nav-add-stop-name");
+    if (nameEl) nameEl.textContent = presetName || "Ünvan axtarılır...";
+    if (bar) bar.style.display = "flex";
+
+    if (!presetName && google.maps && google.maps.Geocoder) {
+        const geocoder = new google.maps.Geocoder();
+        geocoder.geocode({ location: pos }, (results, status) => {
+            if (!pendingStopCandidate) return;
+            if (status === "OK" && results && results[0]) {
+                const shortName = results[0].formatted_address.split(",")[0] || "Yolüstü nöqtə";
+                pendingStopCandidate.name = shortName;
+                if (nameEl) nameEl.textContent = shortName;
+            } else {
+                pendingStopCandidate.name = `${pos.lat.toFixed(4)}, ${pos.lng.toFixed(4)}`;
+                if (nameEl) nameEl.textContent = pendingStopCandidate.name;
+            }
+        });
+    }
+}
+
+function dismissAddStopPrompt() {
+    pendingStopCandidate = null;
+    if (pendingStopPreviewMarker) {
+        pendingStopPreviewMarker.map = null;
+        pendingStopPreviewMarker = null;
+    }
+    const bar = document.getElementById("nav-add-stop-bar");
+    if (bar) bar.style.display = "none";
+}
+
+function confirmAddPendingStop() {
+    if (!pendingStopCandidate || !activeRouteDestination) return;
+    if (routeWaypoints.length >= 8) {
+        showTopNotification("Ən çoxu 8 yolüstü dayanacaq əlavə etmək olar.", "info");
+        dismissAddStopPrompt();
+        return;
+    }
+    routeWaypoints.push({ ...pendingStopCandidate });
+    dismissAddStopPrompt();
+    const userPos = getMarkerLatLng(userMarker);
+    if (userPos) {
+        showRoute(userPos, activeRouteDestination, {
+            name: activeRouteName,
+            spot: activeRouteSpot,
+            keepWaypoints: true,
+        });
+    }
+}
+
+window.removeRouteWaypoint = function (index) {
+    if (index < 0 || index >= routeWaypoints.length) return;
+    routeWaypoints.splice(index, 1);
+    const userPos = getMarkerLatLng(userMarker);
+    if (userPos && activeRouteDestination) {
+        showRoute(userPos, activeRouteDestination, {
+            name: activeRouteName,
+            spot: activeRouteSpot,
+            keepWaypoints: true,
+        });
+    }
+};
 
 // ================================
 // MARKERS & SIDEBAR
@@ -1882,35 +2039,51 @@ function clearPlayerMarkers() {
 // ================================
 // ROUTES (DRIVING + WALKING)
 // ================================
-async function computeSingleRoute(startPos, endPos, travelMode) {
-    // 1. DirectionsService — tam turn-by-turn dönüş addımları (maneuver + instructions + end_location)
+async function computeSingleRoute(startPos, endPos, travelMode, waypoints = []) {
+    // 1. DirectionsService — tam turn-by-turn dönüş addımları + çox-dayanacaqlı (A, B, C) dəstək
     const dirResult = await new Promise((resolve) => {
         try {
             const service = new google.maps.DirectionsService();
+            const req = {
+                origin: startPos,
+                destination: endPos,
+                travelMode: google.maps.TravelMode[travelMode],
+            };
+            if (waypoints && waypoints.length > 0) {
+                req.waypoints = waypoints.map(w => ({
+                    location: { lat: w.lat, lng: w.lng },
+                    stopover: true,
+                }));
+                req.optimizeWaypoints = false;
+            }
             service.route(
-                {
-                    origin: startPos,
-                    destination: endPos,
-                    travelMode: google.maps.TravelMode[travelMode],
-                },
+                req,
                 (res, status) => {
                     if (status === "OK" && res.routes && res.routes[0]) {
                         const r = res.routes[0];
-                        const leg = r.legs[0];
-                        const rawSteps = (leg && leg.steps) ? leg.steps : [];
-                        const steps = rawSteps.map(s => ({
-                            maneuver: s.maneuver || "",
-                            instruction: stripHtmlTags(s.instructions || ""),
-                            distanceMeters: s.distance ? s.distance.value : null,
-                            startLat: s.start_location ? s.start_location.lat() : startPos.lat,
-                            startLng: s.start_location ? s.start_location.lng() : startPos.lng,
-                            endLat: s.end_location ? s.end_location.lat() : endPos.lat,
-                            endLng: s.end_location ? s.end_location.lng() : endPos.lng,
-                        }));
+                        const legs = r.legs || [];
+                        let totalDist = 0;
+                        let totalDur = 0;
+                        const steps = [];
+                        legs.forEach(leg => {
+                            if (leg.distance && leg.distance.value != null) totalDist += leg.distance.value;
+                            if (leg.duration && leg.duration.value != null) totalDur += leg.duration.value;
+                            (leg.steps || []).forEach(s => {
+                                steps.push({
+                                    maneuver: s.maneuver || "",
+                                    instruction: stripHtmlTags(s.instructions || ""),
+                                    distanceMeters: s.distance ? s.distance.value : null,
+                                    startLat: s.start_location ? s.start_location.lat() : startPos.lat,
+                                    startLng: s.start_location ? s.start_location.lng() : startPos.lng,
+                                    endLat: s.end_location ? s.end_location.lat() : endPos.lat,
+                                    endLng: s.end_location ? s.end_location.lng() : endPos.lng,
+                                });
+                            });
+                        });
                         resolve({
                             path: r.overview_path,
-                            distanceMeters: leg.distance ? leg.distance.value : null,
-                            duration: leg.duration ? leg.duration.value : null,
+                            distanceMeters: legs.length > 0 ? totalDist : null,
+                            duration: legs.length > 0 ? totalDur : null,
                             steps,
                         });
                     } else {
@@ -1976,6 +2149,14 @@ async function showRoute(startPos, endPos, options = {}) {
 
     if (options.name) activeRouteName = options.name;
     if (options.spot !== undefined) activeRouteSpot = options.spot;
+    if (!options.keepWaypoints && !options.isReroute) {
+        routeWaypoints = [];
+    }
+    dismissAddStopPrompt();
+    // Köhnə qırmızı seçmə sancağını gizlət ki, yerinə təmiz boş dairə (və ya A, B, C) görünsün
+    if (currentMarker) {
+        removeMarker(currentMarker);
+    }
 
     if (routeInfoDiv) routeInfoDiv.style.display = "block";
     if (drivingInfo) drivingInfo.textContent = "🚗 Avtomobil: hesablanır...";
@@ -2021,10 +2202,11 @@ async function showRoute(startPos, endPos, options = {}) {
     }
 
     const [drivingRoute, walkingRoute] = await Promise.all([
-        computeSingleRoute(startPos, endPos, "DRIVING"),
-        computeSingleRoute(startPos, endPos, "WALKING"),
+        computeSingleRoute(startPos, endPos, "DRIVING", routeWaypoints),
+        computeSingleRoute(startPos, endPos, "WALKING", routeWaypoints),
     ]);
     lastRouteResults = { driving: drivingRoute, walking: walkingRoute };
+    renderRouteStopMarkersAndChips();
 
     if (drivingInfo) {
         if (drivingRoute && drivingRoute.distanceMeters != null) {
@@ -2096,6 +2278,11 @@ function cancelRoute() {
     activeRouteSpot = null;
     activeRouteName = "";
     activeRouteSteps = [];
+    routeWaypoints = [];
+    clearRouteStopMarkers();
+    dismissAddStopPrompt();
+    const stopsRow = document.getElementById("nav-stops-row");
+    if (stopsRow) { stopsRow.style.display = "none"; stopsRow.innerHTML = ""; }
     currentStepIndex = 0;
     navFollowing = false;
     navCompassRotate = false;
@@ -2182,6 +2369,10 @@ function addCoinMarker(coinData) {
         }
         suppressNextMapClick = true;
         setTimeout(() => { suppressNextMapClick = false; }, 100);
+        if (activeRouteDestination) {
+            openAddStopPrompt({ lat: spot.lat, lng: spot.lng }, spot.name);
+            return;
+        }
         openSpotSidebar(spot);
     });
 }

@@ -167,7 +167,7 @@ def _validate_strong_password(password, user=None):
 
 
 def _send_reset_email(to_email, username, code):
-    """Resend HTTPS API (varsa) və ya Django SMTP vasitəsilə 6 rəqəmli kod göndərir."""
+    """Brevo HTTPS API, Resend HTTPS API və ya Django SMTP vasitəsilə 6 rəqəmli kod göndərir."""
     subject = "GeoQuest — Şifrə Sıfırlama Kodu"
     body = (
         f"Salam {username},\n\n"
@@ -176,6 +176,31 @@ def _send_reset_email(to_email, username, code):
         f"Bu kod 15 dəqiqə ərzində etibarlıdır və yalnız 1 dəfə istifadə oluna bilər.\n"
         f"Əgər bu sorğunu siz göndərməmisinizsə, bu mesajı nəzərə almayın.\n"
     )
+    brevo_key = getattr(settings, 'BREVO_API_KEY', '')
+    if brevo_key:
+        try:
+            sender_email = getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@geoquest.local')
+            req_body = json.dumps({
+                "sender": {"name": "GeoQuest", "email": sender_email},
+                "to": [{"email": to_email, "name": username}],
+                "subject": subject,
+                "textContent": body,
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                "https://api.brevo.com/v3/smtp/email",
+                data=req_body,
+                headers={
+                    "api-key": brevo_key,
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                return resp.status in (200, 201, 202)
+        except Exception:
+            return False
+
     resend_key = getattr(settings, 'RESEND_API_KEY', '')
     if resend_key:
         try:

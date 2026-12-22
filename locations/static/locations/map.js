@@ -13,6 +13,9 @@ let activeRouteName = "";
 let activeRouteSpot = null;
 let navFollowing = false;
 let navCompassRotate = false;
+let navVoiceEnabled = false;
+let lastSpokenStepIdx = -1;
+let lastRerouteTime = 0;
 let deviceHeading = null;
 let compassListenerAttached = false;
 let activeRouteSteps = [];
@@ -476,17 +479,64 @@ function updateNavCompassBtnUI() {
 }
 
 // ================================
-// JİROSKOP / PUSULA (DEVICE ORIENTATION)
+// JİROSKOP / PUSULA (3D TILT-COMPENSATED DEVICE ORIENTATION)
 // ================================
 function normalizeHeading(deg) {
     if (deg == null || isNaN(deg)) return null;
     return ((deg % 360) + 360) % 360;
 }
 
-function smoothAngle(prev, next, alpha = 0.25) {
+function smoothAngle(prev, next, alpha = 0.22) {
     if (prev == null) return next;
     let diff = ((next - prev + 540) % 360) - 180;
+    // Kiçik sensor titrəmələrini (1.5° altı) süzgəcdən keçir
+    if (Math.abs(diff) < 1.5) return prev;
     return normalizeHeading(prev + diff * alpha);
+}
+
+/**
+ * Telefonu istər düz (0°), istər əldə (45°), istərsə də tam dik (90°+) tutduqda
+ * Gimbal Lock olmadan real kompas istiqamətini (0°=Şimal, 90°=Şərq) hesablayır.
+ */
+function computeTiltCompensatedHeading(alphaDeg, betaDeg, gammaDeg) {
+    if (alphaDeg == null || isNaN(alphaDeg)) return null;
+    const deg2rad = Math.PI / 180;
+    const a = alphaDeg * deg2rad;
+    const b = (betaDeg != null && !isNaN(betaDeg) ? betaDeg : 0) * deg2rad;
+    const g = (gammaDeg != null && !isNaN(gammaDeg) ? gammaDeg : 0) * deg2rad;
+
+    const cA = Math.cos(a), sA = Math.sin(a);
+    const cB = Math.cos(b), sB = Math.sin(b);
+    const cG = Math.cos(g), sG = Math.sin(g);
+
+    // +Y (telefonun üst kənarı — düz tutduqda irəli baxır)
+    const yx = -sA * cB;
+    const yy = cA * cB;
+
+    // -Z (telefonun arxa kamerası — 90° dik tutduqda irəli baxır)
+    const zx = -cA * sG - sA * sB * cG;
+    const zy = -sA * sG + cA * sB * cG;
+
+    // 0° -> 90°+ arası hamar keçid (beta 90° keçsə belə 180° sıçramır!)
+    const wY = Math.max(0, cB);
+    const wZ = Math.max(0, sB);
+
+    let vx = yx * wY + zx * wZ;
+    let vy = yy * wY + zy * wZ;
+
+    // Telefon tam tərsinə / üfüqi aşağı çevrilibsə fallback
+    if (Math.hypot(vx, vy) < 0.05) {
+        vx = -sA;
+        vy = cA;
+    }
+
+    let heading = Math.atan2(vx, vy) * (180 / Math.PI);
+    const screenAngle = (window.screen && window.screen.orientation && window.screen.orientation.angle)
+        || window.orientation || 0;
+    if (screenAngle) {
+        heading += screenAngle;
+    }
+    return normalizeHeading(heading);
 }
 
 function getCardinalLabel(deg) {
@@ -499,12 +549,11 @@ function getCardinalLabel(deg) {
 function applyHeadingToUI(rawDeg) {
     const clean = normalizeHeading(rawDeg);
     if (clean == null) return;
-    deviceHeading = smoothAngle(deviceHeading, clean, 0.28);
+    deviceHeading = smoothAngle(deviceHeading, clean, 0.22);
 
     const cone = document.getElementById("user-heading-cone");
     if (cone) {
         cone.classList.add("active");
-        // Xəritə başlığı dönürsə koni nisbi bucaqla göstərilsin
         const mapHeading = (map && typeof map.getHeading === "function" && map.getHeading()) || 0;
         const relAngle = normalizeHeading(deviceHeading - mapHeading);
         cone.style.transform = `rotate(${relAngle.toFixed(1)}deg)`;
@@ -523,17 +572,26 @@ function applyHeadingToUI(rawDeg) {
 function handleDeviceOrientation(e) {
     let heading = null;
     if (typeof e.webkitCompassHeading === "number" && !isNaN(e.webkitCompassHeading)) {
-        // iOS Safari / WebView
+        // iOS Safari / WebView artıq tilt-compensated kompas verir
         heading = e.webkitCompassHeading;
     } else if (typeof e.alpha === "number" && !isNaN(e.alpha)) {
-        // Android Chrome / WebView (absolute varsa ən dəqiq şimaldır)
-        const screenAngle = (window.screen && window.screen.orientation && window.screen.orientation.angle)
-            || window.orientation || 0;
-        heading = 360 - e.alpha + screenAngle;
+        // Android Chrome / WebView — 3D tilt-compensated hesablama (90° dik tutanda da dəqiqdir!)
+        heading = computeTiltCompensatedHeading(e.alpha, e.beta, e.gamma);
     }
     if (heading != null) {
         applyHeadingToUI(heading);
     }
+}
+
+function speakTurnInstruction(text) {
+    if (!navVoiceEnabled || !text || typeof window.speechSynthesis === "undefined") return;
+    try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = "tr-TR";
+        utter.rate = 1.05;
+        window.speechSynthesis.speak(utter);
+    } catch (err) {}
 }
 
 function initDeviceCompass() {
@@ -713,6 +771,39 @@ function updateTurnByTurnUI(userPos) {
             : (displayStep.instruction || maneuverInfo.label);
     }
 
+    // Səsli yönləndirmə aktivdirsə yeni dönüş addımını səsləndir
+    if (navVoiceEnabled && lastSpokenStepIdx !== currentStepIndex) {
+        lastSpokenStepIdx = currentStepIndex;
+        const spokenDist = isNearDest ? "" : formatStepDistance(distToTurn);
+        speakTurnInstruction(isNearDest ? "Hədəfə çatdınız" : `${spokenDist}, ${maneuverInfo.label}`);
+    }
+
+    // Alt naviqasiya barında canlı qalan məsafəni yenilə
+    const navMeta = document.getElementById("nav-hud-meta");
+    if (navMeta && distToTurn != null) {
+        let remainingMeters = Math.max(0, distToTurn);
+        for (let i = currentStepIndex + 1; i < activeRouteSteps.length; i++) {
+            remainingMeters += (activeRouteSteps[i].distanceMeters || 0);
+        }
+        const modeIcon = activeTravelMode === "WALKING" ? "🚶" : "🚗";
+        const speedMps = activeTravelMode === "WALKING" ? 1.35 : 11.5;
+        const estSecs = Math.max(60, Math.round(remainingMeters / speedMps));
+        const remText = remainingMeters < 1000
+            ? `${Math.round(remainingMeters)} m`
+            : `${(remainingMeters / 1000).toFixed(1)} km`;
+        navMeta.textContent = `${modeIcon} ${remText}${formatDuration(estSecs)} · +15 Coin çatma bonusu`;
+    }
+
+    // Marşrutdan kənara çıxma (off-route > 70m) olarsa avtomatik yenidən hesabla
+    if (userPos && routePolyline && google.maps.geometry && google.maps.geometry.poly && Date.now() - lastRerouteTime > 12000) {
+        const uLatLng = new google.maps.LatLng(userPos.lat, userPos.lng);
+        const onRoute = google.maps.geometry.poly.isLocationOnEdge(uLatLng, routePolyline, 0.0007);
+        if (!onRoute) {
+            lastRerouteTime = Date.now();
+            showRoute(userPos, activeRouteDestination, { name: activeRouteName, spot: activeRouteSpot, isReroute: true });
+        }
+    }
+
     const afterStep = activeRouteSteps[currentStepIndex + 2] || null;
     if (nextEl) {
         if (afterStep) {
@@ -762,6 +853,22 @@ function setupNavHudControls() {
             if (navCompassRotate && deviceHeading != null && typeof map.setHeading === "function") {
                 map.setHeading(deviceHeading);
                 map.setTilt(45);
+            }
+        };
+    }
+
+    const voiceBtn = document.getElementById("nav-voice-btn");
+    if (voiceBtn) {
+        voiceBtn.onclick = () => {
+            navVoiceEnabled = !navVoiceEnabled;
+            voiceBtn.classList.toggle("active", navVoiceEnabled);
+            voiceBtn.textContent = navVoiceEnabled ? "🔊" : "🔇";
+            if (navVoiceEnabled) {
+                lastSpokenStepIdx = -1;
+                const userPos = getMarkerLatLng(userMarker);
+                updateTurnByTurnUI(userPos);
+            } else if (typeof window.speechSynthesis !== "undefined") {
+                window.speechSynthesis.cancel();
             }
         };
     }
@@ -1515,10 +1622,21 @@ async function showRoute(startPos, endPos, options = {}) {
         updateNavFollowBtnUI();
     }
 
-    // Google Maps kimi dərhal öz ikonumuzun üzərinə yaxınlaş və izləməyə başla
+    // Google Maps kimi dərhal öz ikonumuzun üzərinə yaxınlaş və canlı 3D izləməyə başla
+    if (!options.isReroute) {
+        navCompassRotate = true;
+        updateNavCompassBtnUI();
+        lastSpokenStepIdx = -1;
+    }
     if (map && startPos) {
         map.panTo(startPos);
-        map.setZoom(17);
+        map.setZoom(18);
+        if (navCompassRotate) {
+            if (typeof map.setTilt === "function") map.setTilt(50);
+            if (deviceHeading != null && typeof map.setHeading === "function") {
+                map.setHeading(deviceHeading);
+            }
+        }
     }
 
     const [drivingRoute, walkingRoute] = await Promise.all([

@@ -2754,6 +2754,13 @@ html, body {
     font-variant-numeric: tabular-nums;
 }
 
+.nav-turn-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
 .nav-heading-badge {
     font-family: 'JetBrains Mono', ui-monospace, monospace;
     font-size: 11px;
@@ -2763,6 +2770,27 @@ html, body {
     background: rgba(0, 0, 0, 0.24);
     color: #d1fae5;
     white-space: nowrap;
+}
+
+.nav-voice-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(0, 0, 0, 0.24);
+    color: #ffffff;
+    font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+}
+
+.nav-voice-btn.active {
+    background: #ffffff;
+    color: #065f46;
+    border-color: #ffffff;
 }
 
 .nav-turn-text {

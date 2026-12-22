@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'locations/map.css' %}?v=nav3">
+    <link rel="stylesheet" href="{% static 'locations/map.css' %}?v=nav4">
 </head>
 <body data-theme="{{ user_theme_code|default:'default' }}">
     <!-- Bildirişlər -->
@@ -34,7 +34,10 @@
         <div class="nav-turn-body">
             <div class="nav-turn-dist-row">
                 <span id="nav-turn-distance" class="nav-turn-distance">Hesablanır...</span>
-                <span id="nav-heading-badge" class="nav-heading-badge" title="Pusula / Jiroskop yönü">🧭 --°</span>
+                <div class="nav-turn-badges">
+                    <span id="nav-heading-badge" class="nav-heading-badge" title="Pusula / Jiroskop yönü">🧭 --°</span>
+                    <button type="button" id="nav-voice-btn" class="nav-voice-btn" title="Səsli yönləndirmə" aria-label="Səsli yönləndirmə">🔇</button>
+                </div>
             </div>
             <div id="nav-turn-text" class="nav-turn-text">Marşrut yüklənir...</div>
             <div id="nav-turn-next" class="nav-turn-next" style="display:none;"></div>
@@ -430,7 +433,7 @@
         const defaultAvatarUrl = "{% static 'locations/maps-and-flags.png' %}";
         let shareLiveLocation = {{ user_share_live_location|yesno:"true,false" }};
     </script>
-    <script src="{% static 'locations/map.js' %}?v=nav3"></script>
+    <script src="{% static 'locations/map.js' %}?v=nav4"></script>
     <script
         src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places,geometry,routes,marker&callback=initMap"
         async

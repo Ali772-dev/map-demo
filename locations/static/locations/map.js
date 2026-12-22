@@ -6,6 +6,10 @@ let collectingCoins = new Set();
 
 let currentMarker = null;
 let userMarker = null;
+let userAccuracyCircle = null;
+let userMarkerRafId = null;
+let gpsKalman = { lat: null, lng: null, variance: -1, timestamp: 0 };
+let lastDisplayedUserPos = null;
 let routePolyline = null;
 let activeTravelMode = "DRIVING";
 let activeRouteDestination = null;
@@ -1254,15 +1258,110 @@ function createUserMarkerElement() {
     return container;
 }
 
+// ================================
+// GOOGLE MAPS TƏRZİ GPS KALMAN FİLTRİ + ROTA YAPIŞDIRMA
+// ================================
+function filterGpsPosition(rawLat, rawLng, rawAccuracy, speedMps, timestampMs) {
+    const acc = Math.max(rawAccuracy || 15, 4);
+    const now = timestampMs || Date.now();
+
+    // İlk mövqe — birbaşa qəbul et
+    if (gpsKalman.variance < 0 || gpsKalman.lat == null) {
+        gpsKalman = { lat: rawLat, lng: rawLng, variance: acc * acc, timestamp: now };
+        return { lat: rawLat, lng: rawLng, accuracy: acc, rejected: false };
+    }
+
+    const dtSec = Math.max(0.2, (now - gpsKalman.timestamp) / 1000);
+
+    // Çox zəif / xətalı siqnal sıçramasını (məs: 70m+ mobil qüllə xətası) rədd et
+    if (acc > 70 && gpsKalman.variance < 900) {
+        return { lat: gpsKalman.lat, lng: gpsKalman.lng, accuracy: Math.sqrt(gpsKalman.variance), rejected: true };
+    }
+
+    // Fiziki olaraq mümkün olmayan ani ışınlanmanı (məs: 1 saniyədə 80 metr) rədd et
+    if (google.maps.geometry && google.maps.geometry.spherical) {
+        const jumpMeters = google.maps.geometry.spherical.computeDistanceBetween(
+            new google.maps.LatLng(gpsKalman.lat, gpsKalman.lng),
+            new google.maps.LatLng(rawLat, rawLng)
+        );
+        const impliedSpeed = jumpMeters / dtSec;
+        if (impliedSpeed > 55 && acc > 15 && dtSec < 10) {
+            return { lat: gpsKalman.lat, lng: gpsKalman.lng, accuracy: Math.sqrt(gpsKalman.variance), rejected: true };
+        }
+    }
+
+    // Proses səs-küyü (hərəkət sürətinə uyğunlaşdırılmış Q)
+    const qSpeed = (typeof speedMps === "number" && !isNaN(speedMps) && speedMps > 1.5)
+        ? Math.min(speedMps, 25)
+        : 2.2;
+    gpsKalman.variance += dtSec * qSpeed * qSpeed;
+
+    // Kalman qazancı (K): dəqiq GPS daha çox, 20-40m xətalı GPS daha az təsir edir
+    const K = gpsKalman.variance / (gpsKalman.variance + acc * acc);
+    gpsKalman.lat += K * (rawLat - gpsKalman.lat);
+    gpsKalman.lng += K * (rawLng - gpsKalman.lng);
+    gpsKalman.variance = (1 - K) * gpsKalman.variance;
+    gpsKalman.timestamp = now;
+
+    return { lat: gpsKalman.lat, lng: gpsKalman.lng, accuracy: acc, rejected: false };
+}
+
+function snapToRouteIfClose(pos, maxSnapMeters = 22) {
+    if (!routePolyline || !google.maps.geometry || !google.maps.geometry.spherical) return pos;
+    const path = routePolyline.getPath();
+    if (!path || path.getLength() < 2) return pos;
+
+    let bestPt = null;
+    let bestDist = Infinity;
+    const cosLat = Math.cos(pos.lat * Math.PI / 180);
+
+    for (let i = 0; i < path.getLength() - 1; i++) {
+        const a = path.getAt(i);
+        const b = path.getAt(i + 1);
+        const ax = a.lng() * cosLat, ay = a.lat();
+        const bx = b.lng() * cosLat, by = b.lat();
+        const px = pos.lng * cosLat, py = pos.lat;
+
+        const dx = bx - ax, dy = by - ay;
+        const lenSq = dx * dx + dy * dy;
+        let t = lenSq > 0 ? ((px - ax) * dx + (py - ay) * dy) / lenSq : 0;
+        t = Math.max(0, Math.min(1, t));
+
+        const projLat = a.lat() + t * (b.lat() - a.lat());
+        const projLng = a.lng() + t * (b.lng() - a.lng());
+        const d = google.maps.geometry.spherical.computeDistanceBetween(
+            new google.maps.LatLng(pos.lat, pos.lng),
+            new google.maps.LatLng(projLat, projLng)
+        );
+        if (d < bestDist) {
+            bestDist = d;
+            bestPt = { lat: projLat, lng: projLng };
+        }
+    }
+
+    return (bestPt && bestDist <= maxSnapMeters) ? bestPt : pos;
+}
+
 function trackUserLocation(skipCenter = false) {
     if (!navigator.geolocation) return;
 
     navigator.geolocation.watchPosition(
         (position) => {
-            const pos = {
-                lat: position.coords.latitude,
-                lng: position.coords.longitude,
-            };
+            const filtered = filterGpsPosition(
+                position.coords.latitude,
+                position.coords.longitude,
+                position.coords.accuracy,
+                position.coords.speed,
+                position.timestamp
+            );
+            if (filtered.rejected) return;
+
+            let pos = { lat: filtered.lat, lng: filtered.lng };
+
+            // Aktiv yol tarifi zamanı yola 22m daxilindəsə xəttə hamar yapışdır (Google Maps kimi)
+            if (activeRouteDestination && routePolyline) {
+                pos = snapToRouteIfClose(pos, 22);
+            }
 
             // 1. Turistik Məkan / Coin yoxlaması (avtomatik giriş mükafatı — eyni gün 1 dəfə)
             coins.forEach(coin => {
@@ -1299,7 +1398,8 @@ function trackUserLocation(skipCenter = false) {
                 syncLiveLocation(pos);
             }
 
-            // 4. İstifadəçi markerini yarat və ya hamar hərəkət etdir
+            // 4. İstifadəçi markerini və dəqiqlik halqasını yarat və ya hamar hərəkət etdir
+            const haloRadius = Math.min(Math.max(filtered.accuracy || 12, 6), 55);
             if (!userMarker) {
                 userMarker = new google.maps.marker.AdvancedMarkerElement({
                     position: pos,
@@ -1307,14 +1407,44 @@ function trackUserLocation(skipCenter = false) {
                     title: "Sənin mövqeyin",
                     content: createUserMarkerElement(),
                 });
+                userAccuracyCircle = new google.maps.Circle({
+                    map: map,
+                    center: pos,
+                    radius: haloRadius,
+                    fillColor: "#3b82f6",
+                    fillOpacity: 0.11,
+                    strokeColor: "#3b82f6",
+                    strokeOpacity: 0.28,
+                    strokeWeight: 1,
+                    clickable: false,
+                });
+                lastDisplayedUserPos = pos;
 
                 if (!skipCenter) {
                     map.setCenter(pos);
                 }
             } else {
-                smoothMoveMarker(userMarker, pos);
-                if (navFollowing && activeRouteDestination) {
-                    map.panTo(pos);
+                if (userAccuracyCircle) {
+                    userAccuracyCircle.setRadius(haloRadius);
+                }
+
+                // Sabit dayanarkən 3.5m altı GPS titrəməsini (ışınlanmanı) əngəllə
+                let movedMeters = 999;
+                if (lastDisplayedUserPos && google.maps.geometry && google.maps.geometry.spherical) {
+                    movedMeters = google.maps.geometry.spherical.computeDistanceBetween(
+                        new google.maps.LatLng(lastDisplayedUserPos.lat, lastDisplayedUserPos.lng),
+                        new google.maps.LatLng(pos.lat, pos.lng)
+                    );
+                }
+                const speed = position.coords.speed;
+                const isStationaryDrift = movedMeters < 3.5 && (speed == null || isNaN(speed) || speed < 0.6);
+
+                if (!isStationaryDrift) {
+                    lastDisplayedUserPos = pos;
+                    smoothMoveMarker(userMarker, pos);
+                    if (navFollowing && activeRouteDestination) {
+                        map.panTo(pos);
+                    }
                 }
             }
 
@@ -1325,11 +1455,11 @@ function trackUserLocation(skipCenter = false) {
 
             // 6. Aktiv naviqasiyada növbəti dönüş məsafəsini canlı yenilə
             if (activeRouteDestination) {
-                updateTurnByTurnUI(pos);
+                updateTurnByTurnUI(lastDisplayedUserPos || pos);
             }
         },
         (error) => console.error("Geolocation error:", error),
-        { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }
+        { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 }
     );
 }
 
@@ -2022,6 +2152,11 @@ function getCookie(name) {
 }
 
 function smoothMoveMarker(marker, targetPos) {
+    if (userMarkerRafId) {
+        cancelAnimationFrame(userMarkerRafId);
+        userMarkerRafId = null;
+    }
+
     const startPos = getMarkerLatLng(marker);
     if (!startPos) {
         if (typeof marker.setPosition === "function") {
@@ -2029,31 +2164,38 @@ function smoothMoveMarker(marker, targetPos) {
         } else {
             marker.position = targetPos;
         }
+        if (userAccuracyCircle) userAccuracyCircle.setCenter(targetPos);
         return;
     }
 
     const startTime = performance.now();
-    const duration = 250;
+    const duration = 550;
 
     function animate(currentTime) {
         const progress = Math.min((currentTime - startTime) / duration, 1);
-        const ease = progress === 1 ? 1 : 1 - Math.pow(2, -10 * progress);
+        const ease = 1 - Math.pow(1 - progress, 3);
 
         const currentLat = startPos.lat + (targetPos.lat - startPos.lat) * ease;
         const currentLng = startPos.lng + (targetPos.lng - startPos.lng) * ease;
+        const curPos = { lat: currentLat, lng: currentLng };
 
         if (typeof marker.setPosition === "function") {
             marker.setPosition(new google.maps.LatLng(currentLat, currentLng));
         } else {
-            marker.position = { lat: currentLat, lng: currentLng };
+            marker.position = curPos;
+        }
+        if (userAccuracyCircle) {
+            userAccuracyCircle.setCenter(curPos);
         }
 
         if (progress < 1) {
-            requestAnimationFrame(animate);
+            userMarkerRafId = requestAnimationFrame(animate);
+        } else {
+            userMarkerRafId = null;
         }
     }
 
-    requestAnimationFrame(animate);
+    userMarkerRafId = requestAnimationFrame(animate);
 }
 
 // ================================

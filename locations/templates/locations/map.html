@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'locations/map.css' %}?v=unslop2">
+    <link rel="stylesheet" href="{% static 'locations/map.css' %}?v=nav1">
 </head>
 <body data-theme="{{ user_theme_code|default:'default' }}">
     <!-- Bildirişlər -->
@@ -123,6 +123,7 @@
 
     <!-- Məkan Detalları Yan Paneli -->
     <aside id="sidebar">
+        <div class="sheet-handle-bar" onclick="hideSidebar()" title="Paneli bağla" aria-hidden="true"><span></span></div>
         <button type="button" class="close-btn" onclick="hideSidebar()" title="Bağla" aria-label="Bağla">
             <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
         </button>
@@ -337,6 +338,32 @@
         </div>
     {% endif %}
 
+    <!-- Google Maps Tərzi Kompakt Naviqasiya Paneli (Yol tarifi aktiv olanda) -->
+    <div id="nav-hud" class="nav-hud" style="display:none;" aria-live="polite">
+        <div class="nav-hud-top">
+            <div class="nav-hud-info">
+                <div class="nav-hud-title-row">
+                    <span class="nav-live-dot" aria-hidden="true"></span>
+                    <strong id="nav-hud-dest">Hədəf</strong>
+                </div>
+                <div id="nav-hud-meta" class="nav-hud-meta">Marşrut hesablanır...</div>
+            </div>
+            <button type="button" id="nav-stop-btn" class="nav-stop-btn" title="Naviqasiyanı bitir" aria-label="Naviqasiyanı bitir">Bitir</button>
+        </div>
+        <div class="nav-hud-controls">
+            <div class="nav-mode-switch">
+                <button type="button" class="nav-mode-btn active" data-nav-mode="DRIVING">🚗 Avto</button>
+                <button type="button" class="nav-mode-btn" data-nav-mode="WALKING">🚶 Piyada</button>
+            </div>
+            <div class="nav-action-btns">
+                <button type="button" id="nav-checkin-btn" class="nav-mini-btn nav-mini-accent" style="display:none;">🪙 Ziyarət</button>
+                <button type="button" id="nav-follow-btn" class="nav-mini-btn active" title="Mənim ikonumu izlə">📍 İzlə</button>
+                <button type="button" id="nav-overview-btn" class="nav-mini-btn" title="Bütün yolu göstər">🗺️ Yol</button>
+                <button type="button" id="nav-details-btn" class="nav-mini-btn" title="Məkan detalları">ℹ️</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Xəritə -->
     <div id="map"></div>
 
@@ -389,7 +416,7 @@
         const defaultAvatarUrl = "{% static 'locations/maps-and-flags.png' %}";
         let shareLiveLocation = {{ user_share_live_location|yesno:"true,false" }};
     </script>
-    <script src="{% static 'locations/map.js' %}"></script>
+    <script src="{% static 'locations/map.js' %}?v=nav1"></script>
     <script
         src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places,geometry,routes,marker&callback=initMap"
         async

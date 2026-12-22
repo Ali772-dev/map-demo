@@ -9,6 +9,10 @@ let userMarker = null;
 let routePolyline = null;
 let activeTravelMode = "DRIVING";
 let activeRouteDestination = null;
+let activeRouteName = "";
+let activeRouteSpot = null;
+let navFollowing = false;
+let lastRouteResults = { driving: null, walking: null };
 let arrivalRewardClaimed = false;
 let showingNearbyPlayers = false;
 let showingAdminAllUsers = false;
@@ -202,9 +206,18 @@ window.initMap = async function () {
         applyCategoryFilter();
     });
 
+    // İstifadəçi xəritəni əl ilə sürüşdürsə canlı izləməni müvəqqəti dayandır (Google Maps tərzi)
+    map.addListener("dragstart", () => {
+        if (navFollowing) {
+            navFollowing = false;
+            updateNavFollowBtnUI();
+        }
+    });
+
     setupSearchBar();
     setupCategoryChips();
     setupRouteModeTabs();
+    setupNavHudControls();
 
     if (focusFavorite) {
         addMarker(lastFocus, true);
@@ -221,7 +234,11 @@ window.initMap = async function () {
             const userPos = getMarkerLatLng(userMarker);
             if (userPos) {
                 map.panTo(userPos);
-                map.setZoom(16);
+                map.setZoom(activeRouteDestination ? 17 : 16);
+                if (activeRouteDestination) {
+                    navFollowing = true;
+                    updateNavFollowBtnUI();
+                }
                 clearURLParams();
             } else {
                 showTopNotification("📍 Mövqeyiniz hələ təyin olunmayıb.", "info");
@@ -403,29 +420,127 @@ window.routeToTouristSpot = function (spotId) {
     const spot = coins.find(c => c.id === spotId);
     if (!spot) return;
     closeAllModals();
-    map.panTo({ lat: spot.lat, lng: spot.lng });
-    openSpotSidebar(spot);
     const userPos = getMarkerLatLng(userMarker);
     if (!userPos) {
+        map.panTo({ lat: spot.lat, lng: spot.lng });
+        openSpotSidebar(spot);
         showTopNotification("📍 Yol tarifi üçün mövqeyiniz təyin olunmalıdır!", "error");
         return;
     }
-    showRoute(userPos, { lat: spot.lat, lng: spot.lng });
+    showRoute(userPos, { lat: spot.lat, lng: spot.lng }, { name: spot.name, spot });
 };
 
 function setupRouteModeTabs() {
     document.querySelectorAll(".route-mode-btn").forEach(btn => {
         btn.addEventListener("click", () => {
-            document.querySelectorAll(".route-mode-btn").forEach(b => b.classList.remove("active"));
-            btn.classList.add("active");
-            activeTravelMode = btn.dataset.mode || "DRIVING";
+            syncTravelModeUI(btn.dataset.mode || "DRIVING");
 
             const userPos = getMarkerLatLng(userMarker);
             if (activeRouteDestination && userPos) {
-                showRoute(userPos, activeRouteDestination);
+                showRoute(userPos, activeRouteDestination, { name: activeRouteName, spot: activeRouteSpot });
             }
         });
     });
+}
+
+function syncTravelModeUI(mode) {
+    activeTravelMode = mode || "DRIVING";
+    document.querySelectorAll(".route-mode-btn").forEach(b => {
+        b.classList.toggle("active", b.dataset.mode === activeTravelMode);
+    });
+    document.querySelectorAll(".nav-mode-btn").forEach(b => {
+        b.classList.toggle("active", b.dataset.navMode === activeTravelMode);
+    });
+}
+
+function updateNavFollowBtnUI() {
+    const btn = document.getElementById("nav-follow-btn");
+    if (!btn) return;
+    btn.classList.toggle("active", navFollowing);
+    btn.textContent = navFollowing ? "📍 İzlənir" : "📍 İzlə";
+}
+
+function setupNavHudControls() {
+    document.querySelectorAll(".nav-mode-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+            syncTravelModeUI(btn.dataset.navMode || "DRIVING");
+            const userPos = getMarkerLatLng(userMarker);
+            if (activeRouteDestination && userPos) {
+                showRoute(userPos, activeRouteDestination, { name: activeRouteName, spot: activeRouteSpot });
+            }
+        });
+    });
+
+    const stopBtn = document.getElementById("nav-stop-btn");
+    if (stopBtn) {
+        stopBtn.onclick = () => {
+            cancelRoute();
+            clearURLParams();
+        };
+    }
+
+    const followBtn = document.getElementById("nav-follow-btn");
+    if (followBtn) {
+        followBtn.onclick = () => {
+            const userPos = getMarkerLatLng(userMarker);
+            if (!userPos) {
+                showTopNotification("📍 Mövqeyiniz hələ təyin olunmayıb.", "info");
+                return;
+            }
+            navFollowing = true;
+            updateNavFollowBtnUI();
+            map.panTo(userPos);
+            map.setZoom(17);
+        };
+    }
+
+    const overviewBtn = document.getElementById("nav-overview-btn");
+    if (overviewBtn) {
+        overviewBtn.onclick = () => {
+            if (!routePolyline) return;
+            navFollowing = false;
+            updateNavFollowBtnUI();
+            const bounds = new google.maps.LatLngBounds();
+            routePolyline.getPath().forEach(pt => bounds.extend(pt));
+            const userPos = getMarkerLatLng(userMarker);
+            if (userPos) bounds.extend(userPos);
+            if (activeRouteDestination) bounds.extend(activeRouteDestination);
+            map.fitBounds(bounds, { top: 115, right: 30, bottom: 185, left: 30 });
+        };
+    }
+
+    const detailsBtn = document.getElementById("nav-details-btn");
+    if (detailsBtn) {
+        detailsBtn.onclick = () => {
+            if (activeRouteSpot) {
+                openSpotSidebar(activeRouteSpot);
+            } else if (currentMarker) {
+                const sidebar = document.getElementById("sidebar");
+                if (sidebar) {
+                    sidebar.style.display = "block";
+                    document.body.classList.add("sidebar-open");
+                }
+            }
+        };
+    }
+
+    const navCheckinBtn = document.getElementById("nav-checkin-btn");
+    if (navCheckinBtn) {
+        navCheckinBtn.onclick = () => {
+            if (!activeRouteSpot) return;
+            if (!isUserAuthenticated) {
+                showTopNotification("Coin qazanmaq üçün daxil olun!", "info");
+                window.location.href = "/login/";
+                return;
+            }
+            const userPos = getMarkerLatLng(userMarker);
+            if (!userPos) {
+                showTopNotification("📍 GPS konumunuz aktiv olmalıdır.", "error");
+                return;
+            }
+            collectCoin(activeRouteSpot, userPos, true);
+        };
+    }
 }
 
 // ================================
@@ -471,6 +586,7 @@ function updateSidebar(marker) {
     currentMarker = marker;
     const sidebar = document.getElementById("sidebar");
     sidebar.style.display = "block";
+    document.body.classList.add("sidebar-open");
 
     const photosDiv = document.getElementById("place-photos");
     const badgesDiv = document.getElementById("spot-badges");
@@ -567,7 +683,8 @@ function updateSidebar(marker) {
             showTopNotification("📍 Sənin mövqeyin hələ tapılmadı!", "error");
             return;
         }
-        showRoute(userPos, targetPos);
+        const label = document.getElementById("place-name")?.textContent || marker.title || "Seçilmiş Məkan";
+        showRoute(userPos, targetPos, { name: label, spot: null });
         setURLParams(targetPos);
     };
 }
@@ -668,13 +785,17 @@ function removeFavoriteByCoords(marker) {
         .catch(() => showTopNotification("Xəta baş verdi!", "error"));
 }
 
-window.hideSidebar = function () {
-    document.getElementById("sidebar").style.display = "none";
-    if (currentMarker) {
-        removeMarker(currentMarker);
+window.hideSidebar = function (keepRoute = false) {
+    const sidebar = document.getElementById("sidebar");
+    if (sidebar) sidebar.style.display = "none";
+    document.body.classList.remove("sidebar-open");
+    if (!keepRoute && !activeRouteDestination) {
+        if (currentMarker) {
+            removeMarker(currentMarker);
+        }
+        cancelRoute();
+        clearURLParams();
     }
-    cancelRoute();
-    clearURLParams();
 };
 
 function loadMarkersFromBackend() {
@@ -777,6 +898,9 @@ function trackUserLocation(skipCenter = false) {
                 }
             } else {
                 smoothMoveMarker(userMarker, pos);
+                if (navFollowing && activeRouteDestination) {
+                    map.panTo(pos);
+                }
             }
         },
         (error) => console.error("Geolocation error:", error),
@@ -996,33 +1120,74 @@ async function computeSingleRoute(startPos, endPos, travelMode) {
     });
 }
 
-async function showRoute(startPos, endPos) {
+async function showRoute(startPos, endPos, options = {}) {
     const routeInfoDiv = document.getElementById("route-info");
     const drivingInfo = document.getElementById("driving-info");
     const walkingInfo = document.getElementById("walking-info");
+    const navHud = document.getElementById("nav-hud");
+    const navDest = document.getElementById("nav-hud-dest");
+    const navMeta = document.getElementById("nav-hud-meta");
+    const navCheckinBtn = document.getElementById("nav-checkin-btn");
 
-    routeInfoDiv.style.display = "block";
-    drivingInfo.textContent = "🚗 Avtomobil: hesablanır...";
-    walkingInfo.textContent = "🚶 Piyada: hesablanır...";
+    if (options.name) activeRouteName = options.name;
+    if (options.spot !== undefined) activeRouteSpot = options.spot;
+
+    if (routeInfoDiv) routeInfoDiv.style.display = "block";
+    if (drivingInfo) drivingInfo.textContent = "🚗 Avtomobil: hesablanır...";
+    if (walkingInfo) walkingInfo.textContent = "🚶 Piyada: hesablanır...";
 
     activeRouteDestination = endPos;
     arrivalRewardClaimed = false;
+    navFollowing = true;
+    document.body.classList.add("nav-active");
+
+    // Böyük alt-paneli gizlət ki, xəritə Google Maps kimi tam açıq görünsün
+    const sidebar = document.getElementById("sidebar");
+    if (sidebar) sidebar.style.display = "none";
+    document.body.classList.remove("sidebar-open");
+
+    if (navHud) {
+        navHud.style.display = "block";
+        if (navDest) navDest.textContent = activeRouteName || "Hədəf";
+        if (navMeta) navMeta.textContent = "Marşrut hesablanır...";
+        if (navCheckinBtn) {
+            if (activeRouteSpot && !activeRouteSpot.visited_today) {
+                navCheckinBtn.style.display = "inline-flex";
+                navCheckinBtn.textContent = `🪙 +${activeRouteSpot.amount}`;
+            } else {
+                navCheckinBtn.style.display = "none";
+            }
+        }
+        syncTravelModeUI(activeTravelMode);
+        updateNavFollowBtnUI();
+    }
+
+    // Google Maps kimi dərhal öz ikonumuzun üzərinə yaxınlaş və izləməyə başla
+    if (map && startPos) {
+        map.panTo(startPos);
+        map.setZoom(17);
+    }
 
     const [drivingRoute, walkingRoute] = await Promise.all([
         computeSingleRoute(startPos, endPos, "DRIVING"),
         computeSingleRoute(startPos, endPos, "WALKING"),
     ]);
+    lastRouteResults = { driving: drivingRoute, walking: walkingRoute };
 
-    if (drivingRoute && drivingRoute.distanceMeters != null) {
-        drivingInfo.textContent = `🚗 Avtomobil: ${(drivingRoute.distanceMeters / 1000).toFixed(2)} km${formatDuration(drivingRoute.duration)}`;
-    } else {
-        drivingInfo.textContent = "🚗 Avtomobil: marşrut tapılmadı";
+    if (drivingInfo) {
+        if (drivingRoute && drivingRoute.distanceMeters != null) {
+            drivingInfo.textContent = `🚗 Avtomobil: ${(drivingRoute.distanceMeters / 1000).toFixed(2)} km${formatDuration(drivingRoute.duration)}`;
+        } else {
+            drivingInfo.textContent = "🚗 Avtomobil: marşrut tapılmadı";
+        }
     }
 
-    if (walkingRoute && walkingRoute.distanceMeters != null) {
-        walkingInfo.textContent = `🚶 Piyada: ${(walkingRoute.distanceMeters / 1000).toFixed(2)} km${formatDuration(walkingRoute.duration)}`;
-    } else {
-        walkingInfo.textContent = "🚶 Piyada: marşrut tapılmadı";
+    if (walkingInfo) {
+        if (walkingRoute && walkingRoute.distanceMeters != null) {
+            walkingInfo.textContent = `🚶 Piyada: ${(walkingRoute.distanceMeters / 1000).toFixed(2)} km${formatDuration(walkingRoute.duration)}`;
+        } else {
+            walkingInfo.textContent = "🚶 Piyada: marşrut tapılmadı";
+        }
     }
 
     const chosen = activeTravelMode === "WALKING" ? (walkingRoute || drivingRoute) : (drivingRoute || walkingRoute);
@@ -1035,9 +1200,19 @@ async function showRoute(startPos, endPos) {
             geodesic: true,
             strokeColor: activeTravelMode === "WALKING" ? "#10b981" : "#2563eb",
             strokeOpacity: 0.95,
-            strokeWeight: 5,
+            strokeWeight: 6,
         });
         routePolyline.setMap(map);
+
+        if (navMeta && chosen.distanceMeters != null) {
+            const modeIcon = activeTravelMode === "WALKING" ? "🚶" : "🚗";
+            const distText = chosen.distanceMeters < 1000
+                ? `${Math.round(chosen.distanceMeters)} m`
+                : `${(chosen.distanceMeters / 1000).toFixed(1)} km`;
+            navMeta.textContent = `${modeIcon} ${distText}${formatDuration(chosen.duration)} · +15 Coin çatma bonusu`;
+        }
+    } else if (navMeta) {
+        navMeta.textContent = "Marşrut tapılmadı";
     }
 
     addCancelRouteButton();
@@ -1049,7 +1224,13 @@ function cancelRoute() {
         routePolyline = null;
     }
     activeRouteDestination = null;
+    activeRouteSpot = null;
+    activeRouteName = "";
+    navFollowing = false;
     arrivalRewardClaimed = false;
+    document.body.classList.remove("nav-active");
+    const navHud = document.getElementById("nav-hud");
+    if (navHud) navHud.style.display = "none";
     const routeInfo = document.getElementById("route-info");
     if (routeInfo) routeInfo.style.display = "none";
     removeCancelRouteButton();
@@ -1130,6 +1311,7 @@ function openSpotSidebar(spot) {
     currentMarker = null;
     const sidebar = document.getElementById("sidebar");
     sidebar.style.display = "block";
+    document.body.classList.add("sidebar-open");
 
     const meta = CATEGORY_META[spot.category] || CATEGORY_META.landmark;
     const photosDiv = document.getElementById("place-photos");
@@ -1229,7 +1411,7 @@ function openSpotSidebar(spot) {
             showTopNotification("📍 Sənin mövqeyin hələ tapılmadı!", "error");
             return;
         }
-        showRoute(userPos, { lat: spot.lat, lng: spot.lng });
+        showRoute(userPos, { lat: spot.lat, lng: spot.lng }, { name: spot.name, spot });
         setURLParams({ lat: spot.lat, lng: spot.lng });
     };
 }

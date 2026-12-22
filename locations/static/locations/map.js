@@ -507,6 +507,12 @@ function setupCategoryChips() {
 const MIN_SPOT_ZOOM = 14;
 
 function applyCategoryFilter() {
+    if (activeCategory === "none") {
+        coins.forEach(coin => {
+            if (coin.marker) coin.marker.map = null;
+        });
+        return;
+    }
     const currentZoom = map ? map.getZoom() : 15;
     const zoomOk = currentZoom == null || currentZoom >= MIN_SPOT_ZOOM;
     coins.forEach(coin => {

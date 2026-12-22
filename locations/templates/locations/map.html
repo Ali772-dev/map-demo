@@ -77,6 +77,7 @@
         <button type="button" class="cat-chip" data-category="restaurant">Restoranlar</button>
         <button type="button" class="cat-chip" data-category="landmark">Görməli yerlər</button>
         <button type="button" class="cat-chip" data-category="park">Parklar</button>
+        <button type="button" class="cat-chip" data-category="none">🙈 Gizlət</button>
     </div>
 
     <!-- Üst Sağ Navbar HUD -->
@@ -468,7 +469,7 @@
         const defaultAvatarUrl = "{% static 'locations/maps-and-flags.png' %}";
         let shareLiveLocation = {{ user_share_live_location|yesno:"true,false" }};
     </script>
-    <script src="{% static 'locations/map.js' %}?v=nav14"></script>
+    <script src="{% static 'locations/map.js' %}?v=nav15"></script>
     <script
         src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places,geometry,routes,marker&callback=initMap"
         async

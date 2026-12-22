@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'locations/map.css' %}?v=nav4">
+    <link rel="stylesheet" href="{% static 'locations/map.css' %}?v=nav8">
 </head>
 <body data-theme="{{ user_theme_code|default:'default' }}">
     <!-- Bildirişlər -->
@@ -119,6 +119,9 @@
 
     <!-- Aşağı Sağ Üzən Düymələr -->
     <div class="fab-group">
+        <button id="map-layers-btn" class="fab-btn" title="Xəritə növü (Peyk, Hibrid, Relyef, 3D)" aria-label="Xəritə növü">
+            <svg class="ui-ico" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
+        </button>
         {% if user.is_authenticated %}
             <button id="toggle-live-loc-btn" class="fab-btn {% if user_share_live_location %}active{% endif %}" title="{% if user_share_live_location %}Canlı konumunuz açıqdır{% else %}Canlı konumunuz qapalıdır{% endif %}" aria-label="Canlı konum">
                 <svg class="ui-ico" viewBox="0 0 24 24"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"></path><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"></path><circle cx="12" cy="12" r="2"></circle><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"></path><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"></path></svg>
@@ -135,6 +138,22 @@
         <button id="my-location-btn" class="fab-btn" title="Mənim mövqeyim" aria-label="Mənim mövqeyim">
             <svg class="ui-ico" viewBox="0 0 24 24"><line x1="2" y1="12" x2="5" y2="12"></line><line x1="19" y1="12" x2="22" y2="12"></line><line x1="12" y1="2" x2="12" y2="5"></line><line x1="12" y1="19" x2="12" y2="22"></line><circle cx="12" cy="12" r="7"></circle><circle cx="12" cy="12" r="2"></circle></svg>
         </button>
+    </div>
+
+    <!-- Xəritə Növü & 3D Görünüş Seçicisi (Peyk / Hibrid / Relyef / 3D) -->
+    <div id="map-layers-popover" class="map-layers-popover" style="display:none;">
+        <div class="map-layers-title">Xəritə növü</div>
+        <div class="map-layers-grid">
+            <button type="button" class="map-layer-opt active" data-map-type="roadmap">🗺️ Standart</button>
+            <button type="button" class="map-layer-opt" data-map-type="hybrid">🌍 Peyk + Ad</button>
+            <button type="button" class="map-layer-opt" data-map-type="satellite">🛰️ Peyk</button>
+            <button type="button" class="map-layer-opt" data-map-type="terrain">⛰️ Relyef</button>
+        </div>
+        <div class="map-layers-divider"></div>
+        <div class="map-layers-tools">
+            <button type="button" id="toggle-3d-tilt-btn" class="map-layer-tool-btn">🏙️ 3D Baxış</button>
+            <button type="button" id="reset-north-btn" class="map-layer-tool-btn">🧭 Şimal (0°)</button>
+        </div>
     </div>
 
     <!-- Məkan Detalları Yan Paneli -->
@@ -433,7 +452,7 @@
         const defaultAvatarUrl = "{% static 'locations/maps-and-flags.png' %}";
         let shareLiveLocation = {{ user_share_live_location|yesno:"true,false" }};
     </script>
-    <script src="{% static 'locations/map.js' %}?v=nav7"></script>
+    <script src="{% static 'locations/map.js' %}?v=nav8"></script>
     <script
         src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places,geometry,routes,marker&callback=initMap"
         async

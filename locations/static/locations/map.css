@@ -2844,6 +2844,85 @@ html, body {
     }
 }
 
+/* ==========================================================================
+   XƏRİTƏ NÖVÜ & 3D GÖRÜNÜŞ SEÇİCİSİ (LAYERS POPOVER)
+   ========================================================================== */
+.map-layers-popover {
+    position: fixed;
+    right: 64px;
+    bottom: 24px;
+    width: 224px;
+    z-index: 1170;
+    background: var(--surface-solid);
+    border: 1px solid var(--border-strong);
+    border-radius: 14px;
+    padding: 12px;
+    box-shadow: var(--shadow-lg);
+    color: var(--text-main);
+}
+
+.map-layers-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-bottom: 8px;
+}
+
+.map-layers-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+}
+
+.map-layer-opt,
+.map-layer-tool-btn {
+    height: 34px;
+    padding: 0 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #141415;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+
+.map-layer-opt.active,
+.map-layer-tool-btn.active {
+    background: var(--text-main);
+    color: #141415;
+    border-color: transparent;
+    font-weight: 600;
+}
+
+.map-layers-divider {
+    height: 1px;
+    background: var(--border);
+    margin: 10px 0;
+}
+
+.map-layers-tools {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+}
+
+@media (max-width: 768px) {
+    .map-layers-popover {
+        right: 60px;
+        bottom: 92px;
+    }
+    body.nav-active:not(.sidebar-open) .map-layers-popover {
+        bottom: 210px;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
         animation-duration: 0.01ms !important;

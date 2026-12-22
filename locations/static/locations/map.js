@@ -201,9 +201,26 @@ window.initMap = async function () {
         center: lastFocus,
         zoom: 15,
         mapId: "DEMO_MAP_ID",
+        renderingType: google.maps.RenderingType ? google.maps.RenderingType.VECTOR : undefined,
+        gestureHandling: "greedy",
+        headingInteractionEnabled: true,
+        tiltInteractionEnabled: true,
+        rotateControl: true,
         mapTypeControl: false,
         streetViewControl: false,
         fullscreenControl: false,
+    });
+
+    // İki barmaqla xəritəni fırlatma və ya 3D əymə zamanı pusula əl hərəkətinə mane olmasın
+    map.addListener("heading_changed", () => {
+        if (deviceHeading != null) {
+            const cone = document.getElementById("user-heading-cone");
+            if (cone) {
+                const mapHeading = (typeof map.getHeading === "function" && map.getHeading()) || 0;
+                const relAngle = normalizeHeading(deviceHeading - mapHeading);
+                cone.style.transform = `rotate(${relAngle.toFixed(1)}deg)`;
+            }
+        }
     });
 
     map.addListener("click", (e) => {
@@ -274,7 +291,63 @@ window.initMap = async function () {
     if (adminAllBtn) {
         adminAllBtn.onclick = () => toggleAdminAllUsers(adminAllBtn);
     }
+
+    setupMapLayersControl();
 };
+
+function setupMapLayersControl() {
+    const layersBtn = document.getElementById("map-layers-btn");
+    const popover = document.getElementById("map-layers-popover");
+    const tiltBtn = document.getElementById("toggle-3d-tilt-btn");
+    const northBtn = document.getElementById("reset-north-btn");
+    if (!layersBtn || !popover) return;
+
+    layersBtn.onclick = (e) => {
+        e.stopPropagation();
+        const isOpen = popover.style.display === "block";
+        popover.style.display = isOpen ? "none" : "block";
+        layersBtn.classList.toggle("active", !isOpen);
+    };
+
+    document.addEventListener("click", (e) => {
+        if (popover.style.display === "block" && !popover.contains(e.target) && !layersBtn.contains(e.target)) {
+            popover.style.display = "none";
+            layersBtn.classList.remove("active");
+        }
+    });
+
+    document.querySelectorAll(".map-layer-opt").forEach(btn => {
+        btn.addEventListener("click", () => {
+            const type = btn.dataset.mapType || "roadmap";
+            if (map) {
+                map.setMapTypeId(type);
+            }
+            document.querySelectorAll(".map-layer-opt").forEach(b => b.classList.remove("active"));
+            btn.classList.add("active");
+        });
+    });
+
+    if (tiltBtn) {
+        tiltBtn.onclick = () => {
+            if (!map || typeof map.getTilt !== "function") return;
+            const curTilt = map.getTilt() || 0;
+            const nextTilt = curTilt > 10 ? 0 : 45;
+            map.setTilt(nextTilt);
+            tiltBtn.classList.toggle("active", nextTilt > 0);
+        };
+    }
+
+    if (northBtn) {
+        northBtn.onclick = () => {
+            if (!map) return;
+            navCompassRotate = false;
+            updateNavCompassBtnUI();
+            if (typeof map.setHeading === "function") map.setHeading(0);
+            if (typeof map.setTilt === "function") map.setTilt(0);
+            if (tiltBtn) tiltBtn.classList.remove("active");
+        };
+    }
+}
 
 // ================================
 // PLACES AUTOCOMPLETE SEARCH

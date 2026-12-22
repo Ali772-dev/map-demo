@@ -11,8 +11,8 @@ android {
         applicationId = "com.geoquest.maps"
         minSdk = 24
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
 
         // Canlı Render.com (və ya öz serverinizin) HTTPS URL-si
         val serverUrl = (project.findProperty("GEOQUEST_URL") as String?)

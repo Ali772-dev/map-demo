@@ -22,6 +22,8 @@ import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.PowerManager
+import android.view.View
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 
@@ -164,27 +166,55 @@ class NavigationForegroundService : Service(), LocationListener {
         )
 
         val iconRes = getManeuverIconRes(maneuver)
-        val largeTurnIcon = renderLargeTurnBitmap(iconRes)
+
+        // Mətni yol talimatı və qalan məsafə (ETA) hissələrinə ayır
+        val parts = body.split(" · ")
+        val instructionText = parts.firstOrNull()?.takeIf { it.isNotBlank() } ?: body
+        val etaText = if (parts.size > 1) parts.drop(1).joinToString(" · ") else ""
+
+        val collapsedViews = RemoteViews(packageName, R.layout.notification_nav_collapsed).apply {
+            setTextViewText(R.id.notif_distance, title)
+            setTextViewText(R.id.notif_instruction, instructionText)
+            setImageViewResource(R.id.notif_turn_icon, iconRes)
+        }
+
+        val expandedViews = RemoteViews(packageName, R.layout.notification_nav_expanded).apply {
+            setTextViewText(R.id.notif_distance, title)
+            setTextViewText(R.id.notif_instruction, instructionText)
+            if (etaText.isNotBlank()) {
+                setViewVisibility(R.id.notif_eta, View.VISIBLE)
+                setTextViewText(R.id.notif_eta, etaText)
+            } else {
+                setViewVisibility(R.id.notif_eta, View.GONE)
+            }
+            setImageViewResource(R.id.notif_turn_icon, iconRes)
+            setOnClickPendingIntent(R.id.notif_exit_btn, stopPending)
+        }
+
+        val liveExtras = Bundle().apply {
+            // Android 16+ / dəstəkləyən One UI cihazlarda üst durum çubuğunda "↑ 55 m" canlı həb üçün
+            putBoolean("android.requestPromotedOngoing", true)
+            putCharSequence("android.shortCriticalText", title)
+        }
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(iconRes)
             .setContentTitle(title)
             .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setCustomContentView(collapsedViews)
+            .setCustomBigContentView(expandedViews)
             .setContentIntent(openPending)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setShowWhen(false)
-            .setColor(Color.parseColor("#047857"))
+            .setColorized(true)
+            .setColor(Color.parseColor("#0D3B2E"))
             .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .addAction(0, "Naviqasiyadan çıxın", stopPending)
+            .addExtras(liveExtras)
 
-        if (largeTurnIcon != null) {
-            builder.setLargeIcon(largeTurnIcon)
-        }
         return builder.build()
     }
 

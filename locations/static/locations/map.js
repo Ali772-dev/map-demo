@@ -21,6 +21,7 @@ let navVoiceEnabled = false;
 let lastSpokenStepIdx = -1;
 let lastRerouteTime = 0;
 let lastAndroidNotifKey = "";
+let lastProgrammaticHeadingTime = 0;
 let deviceHeading = null;
 let compassListenerAttached = false;
 let activeRouteSteps = [];
@@ -213,6 +214,10 @@ window.initMap = async function () {
 
     // İki barmaqla xəritəni fırlatma və ya 3D əymə zamanı pusula əl hərəkətinə mane olmasın
     map.addListener("heading_changed", () => {
+        if (navCompassRotate && performance.now() - lastProgrammaticHeadingTime > 200) {
+            navCompassRotate = false;
+            updateNavCompassBtnUI();
+        }
         if (deviceHeading != null) {
             const cone = document.getElementById("user-heading-cone");
             if (cone) {
@@ -264,11 +269,15 @@ window.initMap = async function () {
         myLocBtn.onclick = () => {
             const userPos = getMarkerLatLng(userMarker);
             if (userPos) {
-                map.panTo(userPos);
-                map.setZoom(activeRouteDestination ? 17 : 16);
                 if (activeRouteDestination) {
                     navFollowing = true;
+                    navCompassRotate = true;
                     updateNavFollowBtnUI();
+                    updateNavCompassBtnUI();
+                    applyNavCamera(userPos, 18);
+                } else {
+                    map.panTo(userPos);
+                    map.setZoom(16);
                 }
                 clearURLParams();
             } else {
@@ -624,10 +633,50 @@ function getCardinalLabel(deg) {
     return `${Math.round(deg)}° ${dirs[idx]}`;
 }
 
+const NAV_TILT_DEG = 30;
+
+function applyNavCamera(centerPos, targetZoom = null) {
+    if (!map) return;
+    lastProgrammaticHeadingTime = performance.now();
+    const cam = {};
+    if (centerPos) cam.center = centerPos;
+    if (targetZoom != null) cam.zoom = targetZoom;
+    if (activeRouteDestination && navFollowing) {
+        cam.tilt = NAV_TILT_DEG;
+        if (navCompassRotate && deviceHeading != null) {
+            cam.heading = deviceHeading;
+        }
+    }
+    if (typeof map.moveCamera === "function") {
+        map.moveCamera(cam);
+    } else {
+        if (cam.center) map.panTo(cam.center);
+        if (cam.zoom != null) map.setZoom(cam.zoom);
+        if (cam.tilt != null && typeof map.setTilt === "function") map.setTilt(cam.tilt);
+        if (cam.heading != null && typeof map.setHeading === "function") map.setHeading(cam.heading);
+    }
+}
+
 function applyHeadingToUI(rawDeg) {
     const clean = normalizeHeading(rawDeg);
     if (clean == null) return;
-    deviceHeading = smoothAngle(deviceHeading, clean, 0.22);
+    deviceHeading = smoothAngle(deviceHeading, clean, 0.25);
+
+    const badge = document.getElementById("nav-heading-badge");
+    if (badge) {
+        badge.textContent = `🧭 ${getCardinalLabel(deviceHeading)}`;
+    }
+
+    // Yalnız yol tarifi aktiv olduqda və karakterə sabitləndikdə (navFollowing) xəritə pusulaya uyğun 30° əyilmə ilə dönsün
+    if (navCompassRotate && navFollowing && activeRouteDestination && map) {
+        lastProgrammaticHeadingTime = performance.now();
+        if (typeof map.moveCamera === "function") {
+            map.moveCamera({ heading: deviceHeading, tilt: NAV_TILT_DEG });
+        } else if (typeof map.setHeading === "function") {
+            map.setHeading(deviceHeading);
+            if (typeof map.setTilt === "function") map.setTilt(NAV_TILT_DEG);
+        }
+    }
 
     const cone = document.getElementById("user-heading-cone");
     if (cone) {
@@ -635,15 +684,6 @@ function applyHeadingToUI(rawDeg) {
         const mapHeading = (map && typeof map.getHeading === "function" && map.getHeading()) || 0;
         const relAngle = normalizeHeading(deviceHeading - mapHeading);
         cone.style.transform = `rotate(${relAngle.toFixed(1)}deg)`;
-    }
-
-    const badge = document.getElementById("nav-heading-badge");
-    if (badge) {
-        badge.textContent = `🧭 ${getCardinalLabel(deviceHeading)}`;
-    }
-
-    if (navCompassRotate && navFollowing && activeRouteDestination && map && typeof map.setHeading === "function") {
-        map.setHeading(deviceHeading);
     }
 }
 
@@ -974,13 +1014,10 @@ function setupNavHudControls() {
                 return;
             }
             navFollowing = true;
+            navCompassRotate = true;
             updateNavFollowBtnUI();
-            map.panTo(userPos);
-            map.setZoom(17);
-            if (navCompassRotate && deviceHeading != null && typeof map.setHeading === "function") {
-                map.setHeading(deviceHeading);
-                map.setTilt(45);
-            }
+            updateNavCompassBtnUI();
+            applyNavCamera(userPos, 18);
         };
     }
 
@@ -1011,18 +1048,16 @@ function setupNavHudControls() {
                 navFollowing = true;
                 updateNavFollowBtnUI();
                 const userPos = getMarkerLatLng(userMarker);
-                if (userPos) {
-                    map.panTo(userPos);
-                    map.setZoom(18);
-                }
-                if (typeof map.setTilt === "function") map.setTilt(45);
-                if (deviceHeading != null && typeof map.setHeading === "function") {
-                    map.setHeading(deviceHeading);
-                }
-                showTopNotification("🧭 Jiroskop 3D yönləndirmə aktivdir!", "info");
+                applyNavCamera(userPos, 18);
+                showTopNotification("🧭 Pusula 30° canlı yönləndirmə aktivdir!", "info");
             } else {
-                if (typeof map.setHeading === "function") map.setHeading(0);
-                if (typeof map.setTilt === "function") map.setTilt(0);
+                lastProgrammaticHeadingTime = performance.now();
+                if (typeof map.moveCamera === "function") {
+                    map.moveCamera({ heading: 0, tilt: 0 });
+                } else {
+                    if (typeof map.setHeading === "function") map.setHeading(0);
+                    if (typeof map.setTilt === "function") map.setTilt(0);
+                }
                 showTopNotification("🧭 Şimal yuxarı rejiminə qayıdıldı.", "info");
             }
         };
@@ -1885,21 +1920,14 @@ async function showRoute(startPos, endPos, options = {}) {
         updateNavFollowBtnUI();
     }
 
-    // Google Maps kimi dərhal öz ikonumuzun üzərinə yaxınlaş və canlı 3D izləməyə başla
+    // Google Maps kimi dərhal öz ikonumuzun üzərinə yaxınlaş və canlı 30° pusula izləməsinə başla
     if (!options.isReroute) {
         navCompassRotate = true;
         updateNavCompassBtnUI();
         lastSpokenStepIdx = -1;
     }
     if (map && startPos) {
-        map.panTo(startPos);
-        map.setZoom(18);
-        if (navCompassRotate) {
-            if (typeof map.setTilt === "function") map.setTilt(50);
-            if (deviceHeading != null && typeof map.setHeading === "function") {
-                map.setHeading(deviceHeading);
-            }
-        }
+        applyNavCamera(startPos, 18);
     }
 
     const [drivingRoute, walkingRoute] = await Promise.all([

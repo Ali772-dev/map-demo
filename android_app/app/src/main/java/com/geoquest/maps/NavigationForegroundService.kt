@@ -144,6 +144,23 @@ class NavigationForegroundService : Service(), LocationListener {
         }
     }
 
+    private fun renderCleanTurnBitmap(iconRes: Int): Bitmap? {
+        return try {
+            val size = 128
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            val drawable = ContextCompat.getDrawable(this, iconRes)?.mutate()
+            if (drawable != null) {
+                val pad = 16
+                drawable.setBounds(pad, pad, size - pad, size - pad)
+                drawable.draw(canvas)
+            }
+            bmp
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun buildNotification(title: String, body: String, maneuver: String): Notification {
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -166,54 +183,37 @@ class NavigationForegroundService : Service(), LocationListener {
         )
 
         val iconRes = getManeuverIconRes(maneuver)
+        val largeTurnIcon = renderCleanTurnBitmap(iconRes)
 
-        // Mətni yol talimatı və qalan məsafə (ETA) hissələrinə ayır
-        val parts = body.split(" · ")
-        val instructionText = parts.firstOrNull()?.takeIf { it.isNotBlank() } ?: body
-        val etaText = if (parts.size > 1) parts.drop(1).joinToString(" · ") else ""
-
-        val collapsedViews = RemoteViews(packageName, R.layout.notification_nav_collapsed).apply {
-            setTextViewText(R.id.notif_distance, title)
-            setTextViewText(R.id.notif_instruction, instructionText)
-            setImageViewResource(R.id.notif_turn_icon, iconRes)
-        }
-
-        val expandedViews = RemoteViews(packageName, R.layout.notification_nav_expanded).apply {
-            setTextViewText(R.id.notif_distance, title)
-            setTextViewText(R.id.notif_instruction, instructionText)
-            if (etaText.isNotBlank()) {
-                setViewVisibility(R.id.notif_eta, View.VISIBLE)
-                setTextViewText(R.id.notif_eta, etaText)
-            } else {
-                setViewVisibility(R.id.notif_eta, View.GONE)
-            }
-            setImageViewResource(R.id.notif_turn_icon, iconRes)
-            setOnClickPendingIntent(R.id.notif_exit_btn, stopPending)
-        }
+        // Android 16 / One UI Live Update status bar chip (max 6-7 simvol: "50 m", "1.2km")
+        val shortChip = title.trim().take(7)
 
         val liveExtras = Bundle().apply {
-            // Android 16+ / dəstəkləyən One UI cihazlarda üst durum çubuğunda "↑ 55 m" canlı həb üçün
             putBoolean("android.requestPromotedOngoing", true)
-            putCharSequence("android.shortCriticalText", title)
+            putCharSequence("android.shortCriticalText", shortChip)
         }
 
+        // Android 16 Live Updates qaydalarına 100% uyğun:
+        // RemoteViews YOXDUR, setColorized(true) YOXDUR, standart BigTextStyle + ongoing + POST_PROMOTED_NOTIFICATIONS
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(iconRes)
             .setContentTitle(title)
             .setContentText(body)
-            .setCustomContentView(collapsedViews)
-            .setCustomBigContentView(expandedViews)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(openPending)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setShowWhen(false)
-            .setColorized(true)
-            .setColor(Color.parseColor("#0D3B2E"))
             .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .addAction(0, "Naviqasiyadan çıxın", stopPending)
             .addExtras(liveExtras)
+
+        if (largeTurnIcon != null) {
+            builder.setLargeIcon(largeTurnIcon)
+        }
 
         return builder.build()
     }

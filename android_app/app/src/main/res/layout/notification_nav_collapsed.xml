@@ -5,22 +5,13 @@
     android:background="@drawable/bg_notif_nav"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="12dp"
-    android:paddingEnd="14dp">
-
-    <ImageView
-        android:id="@+id/notif_app_icon"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:contentDescription="GeoQuest"
-        android:scaleType="centerCrop"
-        android:src="@mipmap/ic_launcher_round" />
+    android:paddingStart="20dp"
+    android:paddingEnd="20dp">
 
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="12dp"
-        android:layout_marginEnd="10dp"
+        android:layout_marginEnd="12dp"
         android:layout_weight="1"
         android:orientation="vertical">
 
@@ -32,7 +23,7 @@
             android:maxLines="1"
             android:text="55 m"
             android:textColor="#FFFFFF"
-            android:textSize="18sp"
+            android:textSize="19sp"
             android:textStyle="bold" />
 
         <TextView
@@ -42,8 +33,8 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="Marşrut aktivdir"
-            android:textColor="#CBD5E1"
-            android:textSize="12.5sp" />
+            android:textColor="#E2E8F0"
+            android:textSize="13sp" />
     </LinearLayout>
 
     <ImageView

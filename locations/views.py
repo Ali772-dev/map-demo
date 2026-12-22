@@ -1,9 +1,15 @@
 import json
 import math
+import secrets
+import urllib.request
 from datetime import timedelta
 from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
+from django.contrib.auth.hashers import make_password, check_password
 from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+from django.core.mail import send_mail
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.conf import settings
@@ -25,6 +31,9 @@ from .models import (
     Quest,
     QuestClaim,
     Friendship,
+    PasswordResetCode,
+    RecoveryCode,
+    LoginAttempt,
 )
 
 COORD_TOLERANCE = 1e-5
@@ -137,6 +146,72 @@ def _haversine_meters(lat1, lng1, lat2, lng2):
     return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
+def _get_client_ip(request):
+    xff = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    if xff:
+        return xff.split(',')[0].strip()[:64]
+    return (request.META.get('REMOTE_ADDR') or 'unknown')[:64]
+
+
+def _validate_strong_password(password, user=None):
+    """Django-nun şifrə gücü qaydalarını yoxlayır və anlaşılan mesaj qaytarır."""
+    if len(password) < 8:
+        return "Şifrə ən azı 8 simvoldan ibarət olmalıdır!"
+    if password.isdigit():
+        return "Şifrə yalnız rəqəmlərdən ibarət ola bilməz (hərf də əlavə edin)!"
+    try:
+        validate_password(password, user=user)
+    except ValidationError:
+        return "Bu şifrə çox sadə və ya istifadəçi adına bənzərdir — daha güclü şifrə seçin!"
+    return None
+
+
+def _send_reset_email(to_email, username, code):
+    """Resend HTTPS API (varsa) və ya Django SMTP vasitəsilə 6 rəqəmli kod göndərir."""
+    subject = "GeoQuest — Şifrə Sıfırlama Kodu"
+    body = (
+        f"Salam {username},\n\n"
+        f"GeoQuest hesabınızın şifrəsini sıfırlamaq üçün 6 rəqəmli təsdiq kodunuz:\n\n"
+        f"    {code}\n\n"
+        f"Bu kod 15 dəqiqə ərzində etibarlıdır və yalnız 1 dəfə istifadə oluna bilər.\n"
+        f"Əgər bu sorğunu siz göndərməmisinizsə, bu mesajı nəzərə almayın.\n"
+    )
+    resend_key = getattr(settings, 'RESEND_API_KEY', '')
+    if resend_key:
+        try:
+            req_body = json.dumps({
+                "from": getattr(settings, 'DEFAULT_FROM_EMAIL', 'GeoQuest <onboarding@resend.dev>'),
+                "to": [to_email],
+                "subject": subject,
+                "text": body,
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                "https://api.resend.com/emails",
+                data=req_body,
+                headers={
+                    "Authorization": f"Bearer {resend_key}",
+                    "Content-Type": "application/json",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                return resp.status in (200, 201)
+        except Exception:
+            return False
+
+    try:
+        send_mail(
+            subject,
+            body,
+            getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@geoquest.local'),
+            [to_email],
+            fail_silently=False,
+        )
+        return True
+    except Exception:
+        return False
+
+
 # -----------------------------
 # Register
 # -----------------------------
@@ -144,6 +219,7 @@ def register_view(request):
     if request.method == 'POST':
         username = request.POST.get('username', '').strip()
         surname = request.POST.get('surname', '').strip()
+        email = request.POST.get('email', '').strip().lower()
         password = request.POST.get('password', '')
         password2 = request.POST.get('password2', '')
 
@@ -159,7 +235,17 @@ def register_view(request):
             messages.error(request, "Bu istifadəçi adı artıq mövcuddur!")
             return redirect('locations:register')
 
-        user = User.objects.create_user(username=username, password=password)
+        if email and User.objects.filter(email__iexact=email).exists():
+            messages.error(request, "Bu e-posta ünvanı artıq başqa hesaba bağlıdır!")
+            return redirect('locations:register')
+
+        temp_user = User(username=username, first_name=username, last_name=surname, email=email)
+        pw_error = _validate_strong_password(password, user=temp_user)
+        if pw_error:
+            messages.error(request, pw_error)
+            return redirect('locations:register')
+
+        user = User.objects.create_user(username=username, email=email, password=password)
         user.first_name = username
         user.last_name = surname
         user.save()
@@ -174,24 +260,260 @@ def register_view(request):
 
 
 # -----------------------------
-# Login
+# Login (Brute-Force Qorumalı)
 # -----------------------------
 def login_view(request):
     if request.method == 'POST':
         username = request.POST.get('username', '').strip()
         password = request.POST.get('password', '')
+        ip = _get_client_ip(request)
+        now = timezone.now()
+
+        attempt, _ = LoginAttempt.objects.get_or_create(username=username.lower(), ip_address=ip)
+        if attempt.locked_until and attempt.locked_until > now:
+            mins_left = max(1, int((attempt.locked_until - now).total_seconds() // 60) + 1)
+            messages.error(request, f"🔒 Çox sayda yanlış cəhd! Zəhmət olmasa {mins_left} dəqiqə sonra yenidən cəhd edin.")
+            return redirect('locations:login')
+
         existing_user = User.objects.filter(username=username).first()
         if existing_user and not existing_user.is_active and existing_user.check_password(password):
             messages.error(request, "🚫 Hesabınız qayda pozuntusuna (hile) görə admin tərəfindən bloklanıb!")
             return redirect('locations:login')
+
         user = authenticate(request, username=username, password=password)
         if user:
+            attempt.failed_count = 0
+            attempt.locked_until = None
+            attempt.save(update_fields=['failed_count', 'locked_until', 'updated_at'])
             login(request, user)
             return redirect('locations:map')
-        messages.error(request, "İstifadəçi adı və ya şifrə yanlışdır!")
+
+        attempt.failed_count += 1
+        if attempt.failed_count >= 5:
+            attempt.locked_until = now + timedelta(minutes=10)
+            attempt.failed_count = 0
+            attempt.save(update_fields=['failed_count', 'locked_until', 'updated_at'])
+            messages.error(request, "🔒 5 dəfə yanlış şifrə daxil edildi! Təhlükəsizlik üçün giriş 10 dəqiqə bloklandı.")
+        else:
+            remaining = 5 - attempt.failed_count
+            attempt.save(update_fields=['failed_count', 'updated_at'])
+            messages.error(request, f"İstifadəçi adı və ya şifrə yanlışdır! (Qalan cəhd: {remaining})")
         return redirect('locations:login')
 
     return render(request, 'locations/login.html')
+
+
+# -----------------------------
+# Şifrə Sıfırlama (E-posta 6 Rəqəmli Kod + Kurtarma Kodu)
+# -----------------------------
+def forgot_password_view(request):
+    if request.method == 'POST':
+        email = request.POST.get('email', '').strip().lower()
+        if not email:
+            messages.error(request, "E-posta ünvanınızı daxil edin.")
+            return redirect('locations:forgot_password')
+
+        user = User.objects.filter(email__iexact=email, is_active=True).first()
+        if user:
+            PasswordResetCode.objects.filter(user=user, used=False).update(used=True)
+            raw_code = f"{secrets.randbelow(1000000):06d}"
+            PasswordResetCode.objects.create(
+                user=user,
+                code_hash=make_password(raw_code),
+                expires_at=timezone.now() + timedelta(minutes=15),
+            )
+            _send_reset_email(user.email, user.username, raw_code)
+
+        messages.success(
+            request,
+            "📧 Əgər bu e-posta ünvanına bağlı aktiv hesab varsa, 15 dəqiqə etibarlı 6 rəqəmli kod göndərildi.",
+        )
+        return render(request, 'locations/forgot_password.html', {'email_sent': True, 'prefill_email': email})
+
+    return render(request, 'locations/forgot_password.html', {'email_sent': False, 'prefill_email': ''})
+
+
+def reset_password_confirm_view(request):
+    if request.method != 'POST':
+        return redirect('locations:forgot_password')
+
+    email = request.POST.get('email', '').strip().lower()
+    code = request.POST.get('code', '').strip()
+    new_pw = request.POST.get('password', '')
+    new_pw2 = request.POST.get('password2', '')
+
+    if not email or not code or not new_pw:
+        messages.error(request, "Bütün xanaları doldurun.")
+        return render(request, 'locations/forgot_password.html', {'email_sent': True, 'prefill_email': email})
+
+    if new_pw != new_pw2:
+        messages.error(request, "Yeni şifrələr eyni deyil!")
+        return render(request, 'locations/forgot_password.html', {'email_sent': True, 'prefill_email': email})
+
+    user = User.objects.filter(email__iexact=email, is_active=True).first()
+    if not user:
+        messages.error(request, "Təsdiq kodu yanlışdır və ya vaxtı bitib.")
+        return render(request, 'locations/forgot_password.html', {'email_sent': True, 'prefill_email': email})
+
+    reset_obj = PasswordResetCode.objects.filter(
+        user=user,
+        used=False,
+        expires_at__gt=timezone.now(),
+    ).first()
+
+    if not reset_obj:
+        messages.error(request, "Təsdiq kodunun vaxtı bitib. Yeni kod istəyin.")
+        return redirect('locations:forgot_password')
+
+    if not check_password(code, reset_obj.code_hash):
+        reset_obj.attempts += 1
+        if reset_obj.attempts >= 5:
+            reset_obj.used = True
+        reset_obj.save(update_fields=['attempts', 'used'])
+        messages.error(request, "6 rəqəmli təsdiq kodu yanlışdır!")
+        return render(request, 'locations/forgot_password.html', {'email_sent': True, 'prefill_email': email})
+
+    pw_error = _validate_strong_password(new_pw, user=user)
+    if pw_error:
+        messages.error(request, pw_error)
+        return render(request, 'locations/forgot_password.html', {'email_sent': True, 'prefill_email': email})
+
+    with transaction.atomic():
+        user.set_password(new_pw)
+        user.save(update_fields=['password'])
+        reset_obj.used = True
+        reset_obj.save(update_fields=['used'])
+        LoginAttempt.objects.filter(username=user.username.lower()).delete()
+
+    messages.success(request, "✅ Şifrəniz uğurla yeniləndi! İndi yeni şifrə ilə daxil ola bilərsiniz.")
+    return redirect('locations:login')
+
+
+def reset_with_recovery_view(request):
+    if request.method != 'POST':
+        return redirect('locations:forgot_password')
+
+    username = request.POST.get('username', '').strip()
+    recovery_code = request.POST.get('recovery_code', '').strip().upper()
+    new_pw = request.POST.get('password', '')
+    new_pw2 = request.POST.get('password2', '')
+
+    if not username or not recovery_code or not new_pw:
+        messages.error(request, "Bütün xanaları doldurun.")
+        return render(request, 'locations/forgot_password.html', {'active_tab': 'recovery'})
+
+    if new_pw != new_pw2:
+        messages.error(request, "Yeni şifrələr eyni deyil!")
+        return render(request, 'locations/forgot_password.html', {'active_tab': 'recovery'})
+
+    user = User.objects.filter(username__iexact=username, is_active=True).first()
+    if not user:
+        messages.error(request, "İstifadəçi adı və ya kurtarma kodu yanlışdır!")
+        return render(request, 'locations/forgot_password.html', {'active_tab': 'recovery'})
+
+    matched_rc = None
+    for rc in RecoveryCode.objects.filter(user=user, used=False):
+        if check_password(recovery_code, rc.code_hash):
+            matched_rc = rc
+            break
+
+    if not matched_rc:
+        messages.error(request, "İstifadəçi adı və ya kurtarma kodu yanlışdır!")
+        return render(request, 'locations/forgot_password.html', {'active_tab': 'recovery'})
+
+    pw_error = _validate_strong_password(new_pw, user=user)
+    if pw_error:
+        messages.error(request, pw_error)
+        return render(request, 'locations/forgot_password.html', {'active_tab': 'recovery'})
+
+    with transaction.atomic():
+        user.set_password(new_pw)
+        user.save(update_fields=['password'])
+        matched_rc.used = True
+        matched_rc.save(update_fields=['used'])
+        LoginAttempt.objects.filter(username=user.username.lower()).delete()
+
+    messages.success(request, "✅ Kurtarma kodu təsdiqləndi və şifrəniz yeniləndi! İndi daxil ola bilərsiniz.")
+    return redirect('locations:login')
+
+
+# -----------------------------
+# Profil Təhlükəsizlik API-ləri (Şifrə Dəyiş, E-posta, Kurtarma Kodları)
+# -----------------------------
+@login_required
+def change_password_view(request):
+    if request.method != 'POST':
+        return JsonResponse({"status": "error"}, status=400)
+
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+    except (ValueError, json.JSONDecodeError):
+        return JsonResponse({"status": "error", "message": "Yanlış sorğu"}, status=400)
+
+    current_pw = payload.get("current_password", "")
+    new_pw = payload.get("new_password", "")
+    new_pw2 = payload.get("confirm_password", "")
+
+    if not request.user.check_password(current_pw):
+        return JsonResponse({"status": "error", "message": "Hazırkı şifrəniz yanlışdır!"}, status=400)
+    if new_pw != new_pw2:
+        return JsonResponse({"status": "error", "message": "Yeni şifrələr eyni deyil!"}, status=400)
+
+    pw_error = _validate_strong_password(new_pw, user=request.user)
+    if pw_error:
+        return JsonResponse({"status": "error", "message": pw_error}, status=400)
+
+    request.user.set_password(new_pw)
+    request.user.save(update_fields=['password'])
+    update_session_auth_hash(request, request.user)
+    return JsonResponse({"status": "ok", "message": "🔐 Şifrəniz uğurla dəyişdirildi!"})
+
+
+@login_required
+def update_email_view(request):
+    if request.method != 'POST':
+        return JsonResponse({"status": "error"}, status=400)
+
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+    except (ValueError, json.JSONDecodeError):
+        return JsonResponse({"status": "error", "message": "Yanlış sorğu"}, status=400)
+
+    email = str(payload.get("email", "")).strip().lower()
+    if not email or "@" not in email or "." not in email.split("@")[-1]:
+        return JsonResponse({"status": "error", "message": "Düzgün e-posta ünvanı daxil edin!"}, status=400)
+
+    if User.objects.filter(email__iexact=email).exclude(id=request.user.id).exists():
+        return JsonResponse({"status": "error", "message": "Bu e-posta başqa hesaba bağlıdır!"}, status=400)
+
+    request.user.email = email
+    request.user.save(update_fields=['email'])
+    return JsonResponse({"status": "ok", "email": email, "message": "📧 Kurtarma e-postanız yeniləndi!"})
+
+
+@login_required
+def generate_recovery_codes_view(request):
+    if request.method != 'POST':
+        return JsonResponse({"status": "error"}, status=400)
+
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    plain_codes = []
+    with transaction.atomic():
+        RecoveryCode.objects.filter(user=request.user, used=False).delete()
+        new_objs = []
+        for _ in range(6):
+            p1 = "".join(secrets.choice(alphabet) for _ in range(4))
+            p2 = "".join(secrets.choice(alphabet) for _ in range(4))
+            code = f"GQ-{p1}-{p2}"
+            plain_codes.append(code)
+            new_objs.append(RecoveryCode(user=request.user, code_hash=make_password(code)))
+        RecoveryCode.objects.bulk_create(new_objs)
+
+    return JsonResponse({
+        "status": "ok",
+        "codes": plain_codes,
+        "message": "🔑 6 ədəd tək istifadəlik kurtarma kodu yaradıldı! Bunları etibarlı yerdə saxlayın.",
+    })
 
 
 # -----------------------------
@@ -1168,6 +1490,7 @@ def _build_profile_context(target_user, viewer_user):
         'owned_frames': profile.owned_frames.all() if is_owner else [],
         'owned_backgrounds': profile.owned_items.filter(item_type='background') if is_owner else [],
         'owned_themes': profile.owned_items.filter(item_type='theme') if is_owner else [],
+        'recovery_codes_count': RecoveryCode.objects.filter(user=target_user, used=False).count() if is_owner else 0,
     }
 
 
@@ -2380,6 +2703,7 @@ def _build_profile_context(target_user, viewer_user):
         'owned_frames': profile.owned_frames.all() if is_owner else [],
         'owned_backgrounds': profile.owned_items.filter(item_type='background') if is_owner else [],
         'owned_themes': profile.owned_items.filter(item_type='theme') if is_owner else [],
+        'recovery_codes_count': RecoveryCode.objects.filter(user=target_user, used=False).count() if is_owner else 0,
     }
 
 

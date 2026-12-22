@@ -275,7 +275,7 @@
 
             {% if messages %}
                 {% for message in messages %}
-                    <div class="error-message">{{ message }}</div>
+                    <div class="error-message" {% if 'success' in message.tags %}style="background:rgba(76,195,138,0.14); color:var(--gq-positive); border-color:rgba(76,195,138,0.35);"{% endif %}>{{ message }}</div>
                 {% endfor %}
             {% endif %}
 
@@ -286,7 +286,10 @@
                     <input id="username" type="text" name="username" placeholder="istifadəçi adı" required>
                 </div>
                 <div class="field">
-                    <label for="password">Şifrə</label>
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <label for="password">Şifrə</label>
+                        <a href="{% url 'locations:forgot_password' %}" style="font-size:12px; color:var(--gq-accent); text-decoration:none; font-weight:500;">Şifrəni unutdun?</a>
+                    </div>
                     <input id="password" type="password" name="password" placeholder="••••••••" required>
                 </div>
                 <button type="submit" class="submit-btn">Daxil ol</button>

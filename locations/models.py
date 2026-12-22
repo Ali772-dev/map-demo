@@ -298,3 +298,54 @@ class Friendship(models.Model):
 
     def __str__(self):
         return f"{self.from_user.username} ↔ {self.to_user.username} ({self.get_status_display()})"
+
+
+# -----------------------------
+# Təhlükəsizlik və Şifrə Sıfırlama Modelləri
+# -----------------------------
+class PasswordResetCode(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='reset_codes')
+    code_hash = models.CharField(max_length=128)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveIntegerField(default=0)
+    used = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = "Şifrə Sıfırlama Kodu"
+        verbose_name_plural = "Şifrə Sıfırlama Kodları"
+
+    def __str__(self):
+        return f"{self.user.username} - ResetCode ({'İstifadə olunub' if self.used else 'Aktiv'})"
+
+
+class RecoveryCode(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='recovery_codes')
+    code_hash = models.CharField(max_length=128)
+    used = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = "Kurtarma Kodu"
+        verbose_name_plural = "Kurtarma Kodları"
+
+    def __str__(self):
+        return f"{self.user.username} - RecoveryCode ({'İstifadə olunub' if self.used else 'Aktiv'})"
+
+
+class LoginAttempt(models.Model):
+    username = models.CharField(max_length=150, db_index=True)
+    ip_address = models.CharField(max_length=64, db_index=True)
+    failed_count = models.PositiveIntegerField(default=0)
+    locked_until = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ('username', 'ip_address')
+        verbose_name = "Giriş Cəhdi"
+        verbose_name_plural = "Giriş Cəhdləri"
+
+    def __str__(self):
+        return f"{self.username} ({self.ip_address}) - {self.failed_count} xəta"

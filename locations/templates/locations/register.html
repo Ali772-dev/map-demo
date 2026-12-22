@@ -253,12 +253,16 @@
                     <input id="surname" type="text" name="surname" placeholder="Soyadınız">
                 </div>
                 <div class="field">
-                    <label for="password">Şifrə</label>
-                    <input id="password" type="password" name="password" placeholder="••••••••" required>
+                    <label for="email">E-posta (şifrə sıfırlama üçün tövsiyə olunur)</label>
+                    <input id="email" type="email" name="email" placeholder="ornek@mail.com">
+                </div>
+                <div class="field">
+                    <label for="password">Şifrə <span style="font-size:11px; color:var(--gq-text-muted); font-weight:400;">(ən azı 8 simvol, yalnız rəqəm olmamalıdır)</span></label>
+                    <input id="password" type="password" name="password" placeholder="••••••••" minlength="8" required>
                 </div>
                 <div class="field">
                     <label for="password2">Şifrəni təsdiqlə</label>
-                    <input id="password2" type="password" name="password2" placeholder="••••••••" required>
+                    <input id="password2" type="password" name="password2" placeholder="••••••••" minlength="8" required>
                 </div>
                 <button type="submit" class="submit-btn">Qeydiyyatdan keç</button>
             </form>

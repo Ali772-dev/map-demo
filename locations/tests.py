@@ -410,3 +410,80 @@ class LocationsAppTests(TestCase):
         del_res = self.client.post(reverse("locations:admin_delete_spot", args=[spot_id]))
         self.assertEqual(del_res.status_code, 200)
         self.assertFalse(Coin.objects.filter(id=spot_id).exists())
+
+    def test_security_password_reset_recovery_and_brute_force(self):
+        from .models import LoginAttempt, PasswordResetCode
+
+        # 1. Weak password rejected on register
+        weak_res = self.client.post(reverse("locations:register"), {
+            "username": "weakuser",
+            "password": "123",
+            "password2": "123",
+        })
+        self.assertEqual(weak_res.status_code, 302)
+        self.assertFalse(User.objects.filter(username="weakuser").exists())
+
+        # 2. Brute-force lockout after 5 wrong login attempts
+        for _ in range(5):
+            self.client.post(reverse("locations:login"), {"username": "alice", "password": "WrongPassword99"})
+        attempt = LoginAttempt.objects.get(username="alice")
+        self.assertIsNotNone(attempt.locked_until)
+
+        # Even correct password is blocked during lockout
+        blocked_login = self.client.post(reverse("locations:login"), {"username": "alice", "password": "Password123!"})
+        self.assertRedirects(blocked_login, reverse("locations:login"))
+
+        # Clear lockout to test recovery & email reset
+        LoginAttempt.objects.filter(username="alice").delete()
+
+        # 3. Recovery codes generation + single-use password reset
+        self.client.login(username="alice", password="Password123!")
+        rc_res = self.client.post(reverse("locations:generate_recovery_codes")).json()
+        self.assertEqual(rc_res["status"], "ok")
+        self.assertEqual(len(rc_res["codes"]), 6)
+        first_code = rc_res["codes"][0]
+
+        self.client.logout()
+        rec_reset = self.client.post(reverse("locations:reset_with_recovery"), {
+            "username": "alice",
+            "recovery_code": first_code,
+            "password": "NewStrongPass2026!",
+            "password2": "NewStrongPass2026!",
+        })
+        self.assertRedirects(rec_reset, reverse("locations:login"))
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("NewStrongPass2026!"))
+
+        # Reusing the same recovery code must fail
+        reuse_res = self.client.post(reverse("locations:reset_with_recovery"), {
+            "username": "alice",
+            "recovery_code": first_code,
+            "password": "AnotherPass2026!",
+            "password2": "AnotherPass2026!",
+        })
+        self.assertEqual(reuse_res.status_code, 200)
+
+        # 4. Update email & change password while logged in
+        self.client.login(username="alice", password="NewStrongPass2026!")
+        em_res = self.client.post(
+            reverse("locations:update_email"),
+            data=json.dumps({"email": "alice@geoquest.test"}),
+            content_type="application/json",
+        )
+        self.assertEqual(em_res.status_code, 200)
+        cp_res = self.client.post(
+            reverse("locations:change_password"),
+            data=json.dumps({
+                "current_password": "NewStrongPass2026!",
+                "new_password": "UpdatedPass2026!",
+                "confirm_password": "UpdatedPass2026!",
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(cp_res.status_code, 200)
+
+        # 5. Email 6-digit reset code created on forgot_password
+        self.client.logout()
+        fp_res = self.client.post(reverse("locations:forgot_password"), {"email": "alice@geoquest.test"})
+        self.assertEqual(fp_res.status_code, 200)
+        self.assertEqual(PasswordResetCode.objects.filter(user=self.user, used=False).count(), 1)

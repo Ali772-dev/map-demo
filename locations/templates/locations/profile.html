@@ -675,6 +675,9 @@
             <button type="button" class="profile-tab-btn" data-profile-tab="activity" onclick="switchProfileTab('activity')">
                 📜 Aktivlik & Tarixçə
             </button>
+            <button type="button" class="profile-tab-btn" data-profile-tab="security" onclick="switchProfileTab('security')">
+                🔐 Təhlükəsizlik
+            </button>
         </nav>
 
         <!-- Sekmə 1: Dostlar & Dostluq İstəkləri -->
@@ -890,6 +893,51 @@
             {% endif %}
         </div>
         </div>
+
+        {% if is_owner %}
+        <!-- Sekmə 5: Təhlükəsizlik (Şifrə, E-posta, Kurtarma Kodları) -->
+        <div class="profile-tab-pane" data-profile-pane="security">
+            <div class="two-col">
+                <section class="panel">
+                    <div class="panel-header">
+                        <h3>🔒 Şifrəni Dəyiş & E-posta</h3>
+                    </div>
+
+                    <div style="margin-bottom:18px;">
+                        <div class="inv-group-title" style="margin-top:0;">📧 Kurtarma E-postası</div>
+                        <div style="display:flex; gap:8px;">
+                            <input type="email" id="sec-email-input" value="{{ profile_user.email }}" placeholder="ornek@mail.com" class="nick-input" style="flex:1; width:auto;">
+                            <button type="button" class="inv-btn active" style="height:36px; padding:0 14px;" onclick="saveSecurityEmail()">Saxla</button>
+                        </div>
+                    </div>
+
+                    <div class="inv-group-title">🔑 Şifrəni Yenilə (ən azı 8 simvol)</div>
+                    <div style="display:flex; flex-direction:column; gap:8px;">
+                        <input type="password" id="sec-cur-pw" placeholder="Hazırkı şifrə" class="nick-input" style="width:100%;">
+                        <input type="password" id="sec-new-pw" placeholder="Yeni şifrə (hərf + rəqəm, min 8)" class="nick-input" style="width:100%;">
+                        <input type="password" id="sec-new-pw2" placeholder="Yeni şifrəni təsdiqlə" class="nick-input" style="width:100%;">
+                        <button type="button" class="nick-save-btn" onclick="changeSecurityPassword()">Şifrəni Dəyiş</button>
+                    </div>
+                </section>
+
+                <section class="panel">
+                    <div class="panel-header">
+                        <h3>🔑 Kurtarma Kodları</h3>
+                        <span class="panel-note">Aktiv kod: <strong id="sec-rc-count">{{ recovery_codes_count }}</strong></span>
+                    </div>
+                    <p style="font-size:13px; color:var(--gq-text-secondary); margin:0 0 14px; line-height:1.5;">
+                        Şifrənizi unutsanız və e-postanıza çıxışınız olmasa, bu tək istifadəlik kodlardan biri ilə hesabınızı anında bərpa edə bilərsiniz.
+                    </p>
+                    <button type="button" class="nick-save-btn" onclick="generateRecoveryCodes()" style="width:100%;">🔄 6 Yeni Kurtarma Kodu Yarat</button>
+                    <div id="recovery-codes-box" style="display:none; margin-top:14px; padding:12px; border-radius:12px; background:var(--gq-deep); border:1px solid var(--gq-border);">
+                        <div style="font-size:12px; color:var(--gq-accent); font-weight:600; margin-bottom:8px;">⚠️ Bu kodlar yalnız 1 dəfə göstərilir — kopyalayıb saxlayın:</div>
+                        <div id="recovery-codes-grid" class="gq-mono" style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:13px;"></div>
+                        <button type="button" class="inv-btn active" style="margin-top:10px; width:100%; height:32px;" onclick="copyAllRecoveryCodes()">📋 Hamısını Kopyala</button>
+                    </div>
+                </section>
+            </div>
+        </div>
+        {% endif %}
     </main>
 
     {% include 'locations/_footer.html' %}
@@ -1076,6 +1124,74 @@
                 }
             } catch (e) {}
         })();
+
+        let lastGeneratedRecoveryCodes = [];
+
+        function saveSecurityEmail() {
+            const email = (document.getElementById("sec-email-input")?.value || "").trim();
+            fetch("/locations/security/update-email/", {
+                method: "POST",
+                headers: {
+                    "X-CSRFToken": getCookie("csrftoken"),
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({ email }),
+            })
+                .then(r => r.json())
+                .then(data => showToast(data.message || "Yeniləndi"));
+        }
+
+        function changeSecurityPassword() {
+            const current_password = document.getElementById("sec-cur-pw")?.value || "";
+            const new_password = document.getElementById("sec-new-pw")?.value || "";
+            const confirm_password = document.getElementById("sec-new-pw2")?.value || "";
+            fetch("/locations/security/change-password/", {
+                method: "POST",
+                headers: {
+                    "X-CSRFToken": getCookie("csrftoken"),
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({ current_password, new_password, confirm_password }),
+            })
+                .then(r => r.json())
+                .then(data => {
+                    showToast(data.message || "Xəta");
+                    if (data.status === "ok") {
+                        document.getElementById("sec-cur-pw").value = "";
+                        document.getElementById("sec-new-pw").value = "";
+                        document.getElementById("sec-new-pw2").value = "";
+                    }
+                });
+        }
+
+        function generateRecoveryCodes() {
+            fetch("/locations/security/generate-recovery-codes/", {
+                method: "POST",
+                headers: { "X-CSRFToken": getCookie("csrftoken") },
+            })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.status === "ok" && data.codes) {
+                        lastGeneratedRecoveryCodes = data.codes;
+                        const box = document.getElementById("recovery-codes-box");
+                        const grid = document.getElementById("recovery-codes-grid");
+                        const cnt = document.getElementById("sec-rc-count");
+                        if (cnt) cnt.textContent = data.codes.length;
+                        if (grid) {
+                            grid.innerHTML = data.codes.map(c => `<div style="padding:6px 8px; background:var(--gq-card); border-radius:6px; text-align:center;">${esc(c)}</div>`).join("");
+                        }
+                        if (box) box.style.display = "block";
+                        showToast(data.message);
+                    }
+                });
+        }
+
+        function copyAllRecoveryCodes() {
+            if (!lastGeneratedRecoveryCodes.length) return;
+            const text = lastGeneratedRecoveryCodes.join("\n");
+            if (navigator.clipboard) navigator.clipboard.writeText(text);
+            showToast("📋 6 kurtarma kodu kopyalandı!");
+        }
     </script>
 </body>
 </html>

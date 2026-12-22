@@ -14,6 +14,9 @@ from .models import (
     Quest,
     QuestClaim,
     Friendship,
+    PasswordResetCode,
+    RecoveryCode,
+    LoginAttempt,
 )
 
 
@@ -92,6 +95,16 @@ class FriendshipAdmin(admin.ModelAdmin):
     list_display = ('from_user', 'to_user', 'status', 'created_at')
     list_filter = ('status', 'created_at')
     search_fields = ('from_user__username', 'to_user__username')
+
+
+@admin.register(LoginAttempt)
+class LoginAttemptAdmin(admin.ModelAdmin):
+    list_display = ('username', 'ip_address', 'failed_count', 'locked_until', 'updated_at')
+    search_fields = ('username', 'ip_address')
+
+
+admin.site.register(PasswordResetCode)
+admin.site.register(RecoveryCode)
 
 
 admin.site.register(Place)

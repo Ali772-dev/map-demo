@@ -234,6 +234,10 @@ window.initMap = async function () {
             suppressNextMapClick = false;
             return;
         }
+        // Aktiv yol tarifi (naviqasiya) zamanı xəritəyə toxunanda təsadüfi sancaq qoymasın (Google Maps kimi)
+        if (activeRouteDestination) {
+            return;
+        }
         addMarker({ lat: e.latLng.lat(), lng: e.latLng.lng() }, true);
     });
 
@@ -1403,6 +1407,14 @@ window.hideSidebar = function (keepRoute = false) {
         }
         cancelRoute();
         clearURLParams();
+    } else if (!keepRoute && activeRouteDestination && currentMarker) {
+        const mPos = getMarkerLatLng(currentMarker);
+        const isRouteDest = mPos
+            && Math.abs(mPos.lat - activeRouteDestination.lat) < 0.0001
+            && Math.abs(mPos.lng - activeRouteDestination.lng) < 0.0001;
+        if (!isRouteDest) {
+            removeMarker(currentMarker);
+        }
     }
 };
 

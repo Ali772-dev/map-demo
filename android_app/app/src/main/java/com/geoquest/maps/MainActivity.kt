@@ -5,10 +5,12 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
+import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -23,8 +25,35 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import java.lang.ref.WeakReference
 
 class MainActivity : AppCompatActivity() {
+
+    companion object {
+        private var activeInstance: WeakReference<MainActivity>? = null
+
+        fun deliverBackgroundLocation(lat: Double, lng: Double, accuracy: Double, speed: Double?) {
+            val activity = activeInstance?.get() ?: return
+            if (!activity.isAppInBackground) return
+            activity.runOnUiThread {
+                val speedJs = speed?.toString() ?: "null"
+                activity.webView.evaluateJavascript(
+                    "window.onAndroidBackgroundLocation && window.onAndroidBackgroundLocation($lat, $lng, $accuracy, $speedJs);",
+                    null
+                )
+            }
+        }
+
+        fun notifyNavigationStoppedFromNotification() {
+            val activity = activeInstance?.get() ?: return
+            activity.runOnUiThread {
+                activity.webView.evaluateJavascript(
+                    "window.cancelRoute && window.cancelRoute();",
+                    null
+                )
+            }
+        }
+    }
 
     private lateinit var webView: WebView
     private lateinit var progressBar: ProgressBar
@@ -33,6 +62,32 @@ class MainActivity : AppCompatActivity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingGeoOrigin: String? = null
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
+    @Volatile
+    private var isAppInBackground: Boolean = false
+
+    inner class GeoQuestAndroidBridge {
+        @JavascriptInterface
+        fun updateNavigation(title: String, body: String) {
+            val intent = Intent(this@MainActivity, NavigationForegroundService::class.java).apply {
+                action = NavigationForegroundService.ACTION_START_OR_UPDATE
+                putExtra(NavigationForegroundService.EXTRA_TITLE, title)
+                putExtra(NavigationForegroundService.EXTRA_BODY, body)
+            }
+            try {
+                ContextCompat.startForegroundService(this@MainActivity, intent)
+            } catch (_: Exception) {}
+        }
+
+        @JavascriptInterface
+        fun stopNavigation() {
+            val intent = Intent(this@MainActivity, NavigationForegroundService::class.java).apply {
+                action = NavigationForegroundService.ACTION_STOP
+            }
+            try {
+                startService(intent)
+            } catch (_: Exception) {}
+        }
+    }
 
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -55,6 +110,7 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        activeInstance = WeakReference(this)
         setContentView(R.layout.activity_main)
 
         webView = findViewById(R.id.webView)
@@ -82,6 +138,8 @@ class MainActivity : AppCompatActivity() {
             useWideViewPort = true
             loadWithOverviewMode = true
         }
+
+        webView.addJavascriptInterface(GeoQuestAndroidBridge(), "GeoQuestAndroid")
 
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -162,15 +220,36 @@ class MainActivity : AppCompatActivity() {
         webView.loadUrl(BuildConfig.SERVER_URL)
     }
 
+    override fun onResume() {
+        super.onResume()
+        isAppInBackground = false
+    }
+
+    override fun onPause() {
+        super.onPause()
+        isAppInBackground = true
+    }
+
+    override fun onDestroy() {
+        if (!NavigationForegroundService.isRunning) {
+            activeInstance = null
+        }
+        super.onDestroy()
+    }
+
     private fun requestLocationPermissionIfNeeded() {
-        val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
-        if (fine != PackageManager.PERMISSION_GRANTED) {
-            locationPermissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION
-                )
-            )
+        val toRequest = mutableListOf<String>()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            toRequest.add(Manifest.permission.ACCESS_FINE_LOCATION)
+            toRequest.add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                toRequest.add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        if (toRequest.isNotEmpty()) {
+            locationPermissionLauncher.launch(toRequest.toTypedArray())
         }
     }
 }

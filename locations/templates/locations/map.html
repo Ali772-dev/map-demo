@@ -433,7 +433,7 @@
         const defaultAvatarUrl = "{% static 'locations/maps-and-flags.png' %}";
         let shareLiveLocation = {{ user_share_live_location|yesno:"true,false" }};
     </script>
-    <script src="{% static 'locations/map.js' %}?v=nav5"></script>
+    <script src="{% static 'locations/map.js' %}?v=nav6"></script>
     <script
         src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places,geometry,routes,marker&callback=initMap"
         async

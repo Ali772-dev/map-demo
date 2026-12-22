@@ -20,6 +20,7 @@ let navCompassRotate = false;
 let navVoiceEnabled = false;
 let lastSpokenStepIdx = -1;
 let lastRerouteTime = 0;
+let lastAndroidNotifKey = "";
 let deviceHeading = null;
 let compassListenerAttached = false;
 let activeRouteSteps = [];
@@ -708,6 +709,34 @@ function formatStepDistance(meters) {
     return `${(meters / 1000).toFixed(1)} km sonra`;
 }
 
+function getManeuverArrowChar(maneuver) {
+    const m = String(maneuver || "").toLowerCase();
+    if (m.includes("uturn")) return "↶";
+    if (m.includes("roundabout")) return "⟳";
+    if (m.includes("sharp-right") || m.includes("right")) return "↱";
+    if (m.includes("sharp-left") || m.includes("left")) return "↰";
+    if (m === "arrive") return "🏁";
+    return "↑";
+}
+
+function pushAndroidNavNotification(title, body) {
+    if (typeof window.GeoQuestAndroid === "undefined" || !window.GeoQuestAndroid.updateNavigation) return;
+    const key = `${title}||${body}`;
+    if (key === lastAndroidNotifKey) return;
+    lastAndroidNotifKey = key;
+    try {
+        window.GeoQuestAndroid.updateNavigation(title, body);
+    } catch (err) {}
+}
+
+function stopAndroidNavNotification() {
+    lastAndroidNotifKey = "";
+    if (typeof window.GeoQuestAndroid === "undefined" || !window.GeoQuestAndroid.stopNavigation) return;
+    try {
+        window.GeoQuestAndroid.stopNavigation();
+    } catch (err) {}
+}
+
 function updateTurnByTurnUI(userPos) {
     const banner = document.getElementById("nav-turn-banner");
     const iconEl = document.getElementById("nav-turn-icon");
@@ -784,7 +813,8 @@ function updateTurnByTurnUI(userPos) {
 
     // Alt naviqasiya barında canlı qalan məsafəni yenilə
     const navMeta = document.getElementById("nav-hud-meta");
-    if (navMeta && distToTurn != null) {
+    let remSummary = "";
+    if (distToTurn != null) {
         let remainingMeters = Math.max(0, distToTurn);
         for (let i = currentStepIndex + 1; i < activeRouteSteps.length; i++) {
             remainingMeters += (activeRouteSteps[i].distanceMeters || 0);
@@ -795,8 +825,21 @@ function updateTurnByTurnUI(userPos) {
         const remText = remainingMeters < 1000
             ? `${Math.round(remainingMeters)} m`
             : `${(remainingMeters / 1000).toFixed(1)} km`;
-        navMeta.textContent = `${modeIcon} ${remText}${formatDuration(estSecs)} · +15 Coin çatma bonusu`;
+        remSummary = `${modeIcon} ${remText}${formatDuration(estSecs)}`;
+        if (navMeta) {
+            navMeta.textContent = `${remSummary} · +15 Coin çatma bonusu`;
+        }
     }
+
+    // Android APK arxa plan üst bildirimini canlı yenilə ("↱ 100 m sonra · Sağa dönün")
+    const arrowChar = getManeuverArrowChar(isNearDest ? "arrive" : (displayStep.maneuver || curStep.maneuver));
+    const notifTitle = isNearDest
+        ? `🏁 Hədəfə çatdınız!`
+        : `${arrowChar} ${formatStepDistance(distToTurn)} — ${maneuverInfo.label}`;
+    const notifBody = isNearDest
+        ? (activeRouteName || "Seçilmiş məkan")
+        : `${displayStep.instruction || activeRouteName || ""}${remSummary ? ` · ${remSummary}` : ""}`;
+    pushAndroidNavNotification(notifTitle, notifBody);
 
     // Marşrutdan kənara çıxma (off-route > 70m) olarsa avtomatik yenidən hesabla
     if (userPos && routePolyline && google.maps.geometry && google.maps.geometry.poly && Date.now() - lastRerouteTime > 12000) {
@@ -1342,121 +1385,131 @@ function snapToRouteIfClose(pos, maxSnapMeters = 22) {
     return (bestPt && bestDist <= maxSnapMeters) ? bestPt : pos;
 }
 
+function handleGpsFix(rawLat, rawLng, rawAccuracy, speedMps, rawHeading, timestampMs, skipCenter = false) {
+    const filtered = filterGpsPosition(rawLat, rawLng, rawAccuracy, speedMps, timestampMs);
+    if (filtered.rejected) return;
+
+    let pos = { lat: filtered.lat, lng: filtered.lng };
+
+    // Aktiv yol tarifi zamanı yola 22m daxilindəsə xəttə hamar yapışdır (Google Maps kimi)
+    if (activeRouteDestination && routePolyline) {
+        pos = snapToRouteIfClose(pos, 22);
+    }
+
+    // 1. Turistik Məkan / Coin yoxlaması (avtomatik giriş mükafatı — eyni gün 1 dəfə)
+    coins.forEach(coin => {
+        if (!coin || coin.visited_today || !coin.marker) return;
+        const coinPos = { lat: coin.lat, lng: coin.lng };
+
+        const distance = google.maps.geometry.spherical.computeDistanceBetween(
+            new google.maps.LatLng(pos.lat, pos.lng),
+            new google.maps.LatLng(coinPos.lat, coinPos.lng)
+        );
+
+        const triggerRadius = Math.max(coin.radius_meters || 45, 35);
+        if (distance <= triggerRadius && !collectingCoins.has(coin.id)) {
+            collectingCoins.add(coin.id);
+            collectCoin(coin, pos);
+        }
+    });
+
+    // 2. Aktiv marşrut hədəfinə çatma yoxlaması (+15 Coin)
+    if (activeRouteDestination && !arrivalRewardClaimed && isUserAuthenticated) {
+        const destDist = google.maps.geometry.spherical.computeDistanceBetween(
+            new google.maps.LatLng(pos.lat, pos.lng),
+            new google.maps.LatLng(activeRouteDestination.lat, activeRouteDestination.lng)
+        );
+        if (destDist <= 50) {
+            arrivalRewardClaimed = true;
+            claimArrivalReward(pos, activeRouteDestination);
+        }
+    }
+
+    // 3. Canlı konumu backend-ə sinxronlaşdır (yalnız paylaşım AÇIQ olduqda, 15 sn-də bir)
+    if (isUserAuthenticated && typeof shareLiveLocation !== "undefined" && shareLiveLocation && Date.now() - lastLocationSyncTime > 15000) {
+        lastLocationSyncTime = Date.now();
+        syncLiveLocation(pos);
+    }
+
+    // 4. İstifadəçi markerini və dəqiqlik halqasını yarat və ya hamar hərəkət etdir
+    const haloRadius = Math.min(Math.max(filtered.accuracy || 12, 6), 55);
+    if (!userMarker) {
+        userMarker = new google.maps.marker.AdvancedMarkerElement({
+            position: pos,
+            map: map,
+            title: "Sənin mövqeyin",
+            content: createUserMarkerElement(),
+        });
+        userAccuracyCircle = new google.maps.Circle({
+            map: map,
+            center: pos,
+            radius: haloRadius,
+            fillColor: "#3b82f6",
+            fillOpacity: 0.11,
+            strokeColor: "#3b82f6",
+            strokeOpacity: 0.28,
+            strokeWeight: 1,
+            clickable: false,
+        });
+        lastDisplayedUserPos = pos;
+
+        if (!skipCenter) {
+            map.setCenter(pos);
+        }
+    } else {
+        if (userAccuracyCircle) {
+            userAccuracyCircle.setRadius(haloRadius);
+        }
+
+        // Sabit dayanarkən 3.5m altı GPS titrəməsini (ışınlanmanı) əngəllə
+        let movedMeters = 999;
+        if (lastDisplayedUserPos && google.maps.geometry && google.maps.geometry.spherical) {
+            movedMeters = google.maps.geometry.spherical.computeDistanceBetween(
+                new google.maps.LatLng(lastDisplayedUserPos.lat, lastDisplayedUserPos.lng),
+                new google.maps.LatLng(pos.lat, pos.lng)
+            );
+        }
+        const isStationaryDrift = movedMeters < 3.5 && (speedMps == null || isNaN(speedMps) || speedMps < 0.6);
+
+        if (!isStationaryDrift) {
+            lastDisplayedUserPos = pos;
+            smoothMoveMarker(userMarker, pos);
+            if (navFollowing && activeRouteDestination) {
+                map.panTo(pos);
+            }
+        }
+    }
+
+    // 5. GPS heading fallback (jiroskop hələ işləmirsə hərəkət istiqamətini götür)
+    if (deviceHeading == null && typeof rawHeading === "number" && !isNaN(rawHeading)) {
+        applyHeadingToUI(rawHeading);
+    }
+
+    // 6. Aktiv naviqasiyada növbəti dönüş məsafəsini canlı yenilə
+    if (activeRouteDestination) {
+        updateTurnByTurnUI(lastDisplayedUserPos || pos);
+    }
+}
+
+// Android APK Foreground Service arxa planda yeni GPS aldıqda bura göndərir
+window.onAndroidBackgroundLocation = function (lat, lng, accuracy, speed) {
+    handleGpsFix(lat, lng, accuracy, speed, null, Date.now(), true);
+};
+
 function trackUserLocation(skipCenter = false) {
     if (!navigator.geolocation) return;
 
     navigator.geolocation.watchPosition(
         (position) => {
-            const filtered = filterGpsPosition(
+            handleGpsFix(
                 position.coords.latitude,
                 position.coords.longitude,
                 position.coords.accuracy,
                 position.coords.speed,
-                position.timestamp
+                position.coords.heading,
+                position.timestamp,
+                skipCenter
             );
-            if (filtered.rejected) return;
-
-            let pos = { lat: filtered.lat, lng: filtered.lng };
-
-            // Aktiv yol tarifi zamanı yola 22m daxilindəsə xəttə hamar yapışdır (Google Maps kimi)
-            if (activeRouteDestination && routePolyline) {
-                pos = snapToRouteIfClose(pos, 22);
-            }
-
-            // 1. Turistik Məkan / Coin yoxlaması (avtomatik giriş mükafatı — eyni gün 1 dəfə)
-            coins.forEach(coin => {
-                if (!coin || coin.visited_today || !coin.marker) return;
-                const coinPos = { lat: coin.lat, lng: coin.lng };
-
-                const distance = google.maps.geometry.spherical.computeDistanceBetween(
-                    new google.maps.LatLng(pos.lat, pos.lng),
-                    new google.maps.LatLng(coinPos.lat, coinPos.lng)
-                );
-
-                const triggerRadius = Math.max(coin.radius_meters || 45, 35);
-                if (distance <= triggerRadius && !collectingCoins.has(coin.id)) {
-                    collectingCoins.add(coin.id);
-                    collectCoin(coin, pos);
-                }
-            });
-
-            // 2. Aktiv marşrut hədəfinə çatma yoxlaması (+15 Coin)
-            if (activeRouteDestination && !arrivalRewardClaimed && isUserAuthenticated) {
-                const destDist = google.maps.geometry.spherical.computeDistanceBetween(
-                    new google.maps.LatLng(pos.lat, pos.lng),
-                    new google.maps.LatLng(activeRouteDestination.lat, activeRouteDestination.lng)
-                );
-                if (destDist <= 50) {
-                    arrivalRewardClaimed = true;
-                    claimArrivalReward(pos, activeRouteDestination);
-                }
-            }
-
-            // 3. Canlı konumu backend-ə sinxronlaşdır (yalnız paylaşım AÇIQ olduqda, 15 sn-də bir)
-            if (isUserAuthenticated && typeof shareLiveLocation !== "undefined" && shareLiveLocation && Date.now() - lastLocationSyncTime > 15000) {
-                lastLocationSyncTime = Date.now();
-                syncLiveLocation(pos);
-            }
-
-            // 4. İstifadəçi markerini və dəqiqlik halqasını yarat və ya hamar hərəkət etdir
-            const haloRadius = Math.min(Math.max(filtered.accuracy || 12, 6), 55);
-            if (!userMarker) {
-                userMarker = new google.maps.marker.AdvancedMarkerElement({
-                    position: pos,
-                    map: map,
-                    title: "Sənin mövqeyin",
-                    content: createUserMarkerElement(),
-                });
-                userAccuracyCircle = new google.maps.Circle({
-                    map: map,
-                    center: pos,
-                    radius: haloRadius,
-                    fillColor: "#3b82f6",
-                    fillOpacity: 0.11,
-                    strokeColor: "#3b82f6",
-                    strokeOpacity: 0.28,
-                    strokeWeight: 1,
-                    clickable: false,
-                });
-                lastDisplayedUserPos = pos;
-
-                if (!skipCenter) {
-                    map.setCenter(pos);
-                }
-            } else {
-                if (userAccuracyCircle) {
-                    userAccuracyCircle.setRadius(haloRadius);
-                }
-
-                // Sabit dayanarkən 3.5m altı GPS titrəməsini (ışınlanmanı) əngəllə
-                let movedMeters = 999;
-                if (lastDisplayedUserPos && google.maps.geometry && google.maps.geometry.spherical) {
-                    movedMeters = google.maps.geometry.spherical.computeDistanceBetween(
-                        new google.maps.LatLng(lastDisplayedUserPos.lat, lastDisplayedUserPos.lng),
-                        new google.maps.LatLng(pos.lat, pos.lng)
-                    );
-                }
-                const speed = position.coords.speed;
-                const isStationaryDrift = movedMeters < 3.5 && (speed == null || isNaN(speed) || speed < 0.6);
-
-                if (!isStationaryDrift) {
-                    lastDisplayedUserPos = pos;
-                    smoothMoveMarker(userMarker, pos);
-                    if (navFollowing && activeRouteDestination) {
-                        map.panTo(pos);
-                    }
-                }
-            }
-
-            // 5. GPS heading fallback (jiroskop hələ işləmirsə hərəkət istiqamətini götür)
-            if (deviceHeading == null && typeof position.coords.heading === "number" && !isNaN(position.coords.heading)) {
-                applyHeadingToUI(position.coords.heading);
-            }
-
-            // 6. Aktiv naviqasiyada növbəti dönüş məsafəsini canlı yenilə
-            if (activeRouteDestination) {
-                updateTurnByTurnUI(lastDisplayedUserPos || pos);
-            }
         },
         (error) => console.error("Geolocation error:", error),
         { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 }
@@ -1839,6 +1892,7 @@ function cancelRoute() {
     navFollowing = false;
     navCompassRotate = false;
     arrivalRewardClaimed = false;
+    stopAndroidNavNotification();
     updateNavCompassBtnUI();
     if (map && typeof map.setHeading === "function") map.setHeading(0);
     if (map && typeof map.setTilt === "function") map.setTilt(0);
@@ -1851,6 +1905,7 @@ function cancelRoute() {
     if (routeInfo) routeInfo.style.display = "none";
     removeCancelRouteButton();
 }
+window.cancelRoute = cancelRoute;
 
 function addCancelRouteButton() {
     if (!document.getElementById("cancel-route-btn")) {

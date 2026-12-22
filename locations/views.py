@@ -180,6 +180,10 @@ def login_view(request):
     if request.method == 'POST':
         username = request.POST.get('username', '').strip()
         password = request.POST.get('password', '')
+        existing_user = User.objects.filter(username=username).first()
+        if existing_user and not existing_user.is_active and existing_user.check_password(password):
+            messages.error(request, "🚫 Hesabınız qayda pozuntusuna (hile) görə admin tərəfindən bloklanıb!")
+            return redirect('locations:login')
         user = authenticate(request, username=username, password=password)
         if user:
             login(request, user)
@@ -1224,6 +1228,128 @@ def search_users_view(request):
             "profile_url": f"/locations/u/{p.public_id}/",
         })
     return JsonResponse({"users": results})
+
+
+# -----------------------------
+# Admin Tətbiqdaxili İdarəetmə API-ləri (Yalnız Superuser)
+# -----------------------------
+@login_required
+def admin_add_spot_view(request):
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+        name = str(payload.get("name", "")).strip()[:120]
+        category = str(payload.get("category", "landmark")).strip()
+        description = str(payload.get("description", "")).strip()
+        address = str(payload.get("address", "")).strip()[:255]
+        lat = float(payload.get("lat"))
+        lng = float(payload.get("lng"))
+        amount = max(1, min(10000, int(payload.get("amount", 20))))
+        radius_meters = max(10, min(500, int(payload.get("radius_meters", 50))))
+    except (ValueError, TypeError, json.JSONDecodeError):
+        return JsonResponse({"status": "error", "message": "Məlumatları düzgün daxil edin."}, status=400)
+
+    valid_categories = {c[0] for c in Coin.CATEGORY_CHOICES}
+    if category not in valid_categories:
+        category = "landmark"
+    if not name:
+        return JsonResponse({"status": "error", "message": "Məkan adı boş ola bilməz."}, status=400)
+
+    spot = Coin.objects.create(
+        name=name,
+        category=category,
+        description=description,
+        address=address,
+        latitude=lat,
+        longitude=lng,
+        amount=amount,
+        radius_meters=radius_meters,
+    )
+    return JsonResponse({
+        "status": "ok",
+        "message": f"🛡️ '{spot.name}' (+{spot.amount} Coin) xəritəyə əlavə olundu!",
+        "spot": {
+            "id": spot.id,
+            "name": spot.name,
+            "category": spot.category,
+            "category_label": spot.get_category_display(),
+            "description": spot.description,
+            "address": spot.address,
+            "photo_url": spot.photo_url,
+            "amount": spot.amount,
+            "radius_meters": spot.radius_meters,
+            "lat": float(spot.latitude),
+            "lng": float(spot.longitude),
+            "collected": False,
+            "visited_today": False,
+        },
+    })
+
+
+@login_required
+def admin_delete_spot_view(request, coin_id):
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+
+    spot = get_object_or_404(Coin, id=coin_id)
+    spot_name = spot.name
+    spot.delete()
+    return JsonResponse({"status": "ok", "message": f"🗑️ '{spot_name}' xəritədən silindi."})
+
+
+@login_required
+def admin_toggle_ban_view(request, user_id):
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+
+    target = get_object_or_404(User, id=user_id)
+    if target.is_superuser:
+        return JsonResponse({"status": "error", "message": "Admin hesabı bloklana bilməz."}, status=400)
+
+    target.is_active = not target.is_active
+    target.save(update_fields=["is_active"])
+    msg = (
+        f"✅ {target.username} hesabının bloku qaldırıldı."
+        if target.is_active
+        else f"🚫 {target.username} hesabı bloklandı (giriş bağlandı)."
+    )
+    return JsonResponse({"status": "ok", "is_active": target.is_active, "message": msg})
+
+
+@login_required
+def admin_all_locations_view(request):
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+
+    profiles = (
+        Profile.objects
+        .select_related('user', 'active_frame')
+        .exclude(user=request.user)
+        .filter(latitude__isnull=False, longitude__isnull=False)
+    )
+    players = []
+    for p in profiles:
+        players.append({
+            "username": p.user.username,
+            "display_name": p.display_name,
+            "public_id": p.public_id,
+            "is_active": p.user.is_active,
+            "share_live_location": p.share_live_location,
+            "profile_url": f"/locations/u/{p.public_id}/",
+            "lat": float(p.latitude),
+            "lng": float(p.longitude),
+            "avatar_url": p.avatar.url if p.avatar else "",
+            "frame_url": p.active_frame.image.url if (p.active_frame and p.active_frame.image) else "",
+        })
+    return JsonResponse({"players": players})
 
 
 # -----------------------------
@@ -2314,3 +2440,125 @@ def search_users_view(request):
             "profile_url": f"/locations/u/{p.public_id}/",
         })
     return JsonResponse({"users": results})
+
+
+# -----------------------------
+# Admin Tətbiqdaxili İdarəetmə API-ləri (Yalnız Superuser)
+# -----------------------------
+@login_required
+def admin_add_spot_view(request):
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+        name = str(payload.get("name", "")).strip()[:120]
+        category = str(payload.get("category", "landmark")).strip()
+        description = str(payload.get("description", "")).strip()
+        address = str(payload.get("address", "")).strip()[:255]
+        lat = float(payload.get("lat"))
+        lng = float(payload.get("lng"))
+        amount = max(1, min(10000, int(payload.get("amount", 20))))
+        radius_meters = max(10, min(500, int(payload.get("radius_meters", 50))))
+    except (ValueError, TypeError, json.JSONDecodeError):
+        return JsonResponse({"status": "error", "message": "Məlumatları düzgün daxil edin."}, status=400)
+
+    valid_categories = {c[0] for c in Coin.CATEGORY_CHOICES}
+    if category not in valid_categories:
+        category = "landmark"
+    if not name:
+        return JsonResponse({"status": "error", "message": "Məkan adı boş ola bilməz."}, status=400)
+
+    spot = Coin.objects.create(
+        name=name,
+        category=category,
+        description=description,
+        address=address,
+        latitude=lat,
+        longitude=lng,
+        amount=amount,
+        radius_meters=radius_meters,
+    )
+    return JsonResponse({
+        "status": "ok",
+        "message": f"🛡️ '{spot.name}' (+{spot.amount} Coin) xəritəyə əlavə olundu!",
+        "spot": {
+            "id": spot.id,
+            "name": spot.name,
+            "category": spot.category,
+            "category_label": spot.get_category_display(),
+            "description": spot.description,
+            "address": spot.address,
+            "photo_url": spot.photo_url,
+            "amount": spot.amount,
+            "radius_meters": spot.radius_meters,
+            "lat": float(spot.latitude),
+            "lng": float(spot.longitude),
+            "collected": False,
+            "visited_today": False,
+        },
+    })
+
+
+@login_required
+def admin_delete_spot_view(request, coin_id):
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+
+    spot = get_object_or_404(Coin, id=coin_id)
+    spot_name = spot.name
+    spot.delete()
+    return JsonResponse({"status": "ok", "message": f"🗑️ '{spot_name}' xəritədən silindi."})
+
+
+@login_required
+def admin_toggle_ban_view(request, user_id):
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+
+    target = get_object_or_404(User, id=user_id)
+    if target.is_superuser:
+        return JsonResponse({"status": "error", "message": "Admin hesabı bloklana bilməz."}, status=400)
+
+    target.is_active = not target.is_active
+    target.save(update_fields=["is_active"])
+    msg = (
+        f"✅ {target.username} hesabının bloku qaldırıldı."
+        if target.is_active
+        else f"🚫 {target.username} hesabı bloklandı (giriş bağlandı)."
+    )
+    return JsonResponse({"status": "ok", "is_active": target.is_active, "message": msg})
+
+
+@login_required
+def admin_all_locations_view(request):
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+
+    profiles = (
+        Profile.objects
+        .select_related('user', 'active_frame')
+        .exclude(user=request.user)
+        .filter(latitude__isnull=False, longitude__isnull=False)
+    )
+    players = []
+    for p in profiles:
+        players.append({
+            "username": p.user.username,
+            "display_name": p.display_name,
+            "public_id": p.public_id,
+            "is_active": p.user.is_active,
+            "share_live_location": p.share_live_location,
+            "profile_url": f"/locations/u/{p.public_id}/",
+            "lat": float(p.latitude),
+            "lng": float(p.longitude),
+            "avatar_url": p.avatar.url if p.avatar else "",
+            "frame_url": p.active_frame.image.url if (p.active_frame and p.active_frame.image) else "",
+        })
+    return JsonResponse({"players": players})

@@ -548,6 +548,45 @@
             </div>
         </section>
 
+        {% if user.is_superuser and not is_owner %}
+        <!-- Admin Nəzarət Paneli (Yalnız Superuser başqa istifadəçiyə baxanda) -->
+        <section class="panel" style="border-color: rgba(229, 72, 77, 0.35);">
+            <div class="panel-header">
+                <h3 style="color: var(--gq-negative);">🛡️ Admin Nəzarət Paneli</h3>
+                <span class="panel-note">
+                    Hesab statusu:
+                    {% if profile_user.is_active %}
+                        <strong style="color: var(--gq-positive);">Aktiv</strong>
+                    {% else %}
+                        <strong style="color: var(--gq-negative);">Bloklanıb (Ban)</strong>
+                    {% endif %}
+                </span>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
+                <div style="font-size:13px; color:var(--gq-text-secondary);">
+                    <strong>📍 Son Konum:</strong>
+                    {% if profile.latitude and profile.longitude %}
+                        <span class="gq-mono">{{ profile.latitude|floatformat:5 }}, {{ profile.longitude|floatformat:5 }}</span>
+                        ({% if profile.share_live_location %}Canlı açıq{% else %}Gizli{% endif %})
+                    {% else %}
+                        <span>Hələ konum qeydə alınmayıb</span>
+                    {% endif %}
+                </div>
+                <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                    {% if profile.latitude and profile.longitude %}
+                        <a href="/locations/map/?lat={{ profile.latitude }}&lng={{ profile.longitude }}" class="inv-btn active" style="display:inline-flex; align-items:center; text-decoration:none;">🗺️ Xəritədə Yerini Gör</a>
+                    {% endif %}
+                    {% if not profile_user.is_superuser %}
+                        <button type="button" class="inv-btn {% if profile_user.is_active %}danger{% else %}active{% endif %}" onclick="adminToggleBan({{ profile_user.id }})">
+                            {% if profile_user.is_active %}🚫 İstifadəçini Blokla (Hile){% else %}✅ Bloku Qaldır{% endif %}
+                        </button>
+                    {% endif %}
+                    <a href="/admin/auth/user/{{ profile_user.id }}/change/" class="inv-btn" style="display:inline-flex; align-items:center; text-decoration:none;">⚙️ Django Admin</a>
+                </div>
+            </div>
+        </section>
+        {% endif %}
+
         <!-- Statistikalar (Pure numbers, tabular-nums) -->
         <section class="stats-grid">
             <div class="stat-card">
@@ -921,6 +960,22 @@
             document.getElementById("friends-search-input"),
             document.getElementById("friends-search-dropdown")
         );
+
+        function adminToggleBan(userId) {
+            fetch(`/locations/admin-api/toggle-ban/${userId}/`, {
+                method: "POST",
+                headers: { "X-CSRFToken": getCookie("csrftoken") },
+            })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.status === "ok") {
+                        showToast(data.message);
+                        setTimeout(() => window.location.reload(), 400);
+                    } else if (data.message) {
+                        showToast(data.message);
+                    }
+                });
+        }
     </script>
 </body>
 </html>

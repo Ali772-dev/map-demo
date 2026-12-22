@@ -11,6 +11,7 @@ let activeTravelMode = "DRIVING";
 let activeRouteDestination = null;
 let arrivalRewardClaimed = false;
 let showingNearbyPlayers = false;
+let showingAdminAllUsers = false;
 let nearbyRefreshTimer = null;
 let lastLocationSyncTime = 0;
 let suppressNextMapClick = false;
@@ -236,6 +237,11 @@ window.initMap = async function () {
     const nearbyBtn = document.getElementById("nearby-players-btn");
     if (nearbyBtn) {
         nearbyBtn.onclick = () => toggleNearbyPlayers(nearbyBtn);
+    }
+
+    const adminAllBtn = document.getElementById("admin-all-users-btn");
+    if (adminAllBtn) {
+        adminAllBtn.onclick = () => toggleAdminAllUsers(adminAllBtn);
     }
 };
 
@@ -471,6 +477,8 @@ function updateSidebar(marker) {
     const descEl = document.getElementById("spot-description");
     const checkinBtn = document.getElementById("sidebar-checkin-btn");
     const removeMarkerBtn = document.getElementById("sidebar-remove-marker-btn");
+    const adminAddBox = document.getElementById("admin-add-spot-box");
+    const adminDeleteBtn = document.getElementById("admin-delete-spot-btn");
     const nameEl = document.getElementById("place-name");
     const addressEl = document.getElementById("place-address");
     const phoneEl = document.getElementById("place-phone");
@@ -483,6 +491,18 @@ function updateSidebar(marker) {
     if (descEl) { descEl.style.display = "none"; descEl.textContent = ""; }
     if (checkinBtn) { checkinBtn.style.display = "none"; }
     if (removeMarkerBtn) { removeMarkerBtn.style.display = "inline-flex"; }
+    if (adminDeleteBtn) { adminDeleteBtn.style.display = "none"; }
+    if (adminAddBox && typeof isSuperuser !== "undefined" && isSuperuser) {
+        adminAddBox.style.display = "block";
+        const nameInput = document.getElementById("admin-spot-name");
+        const descInput = document.getElementById("admin-spot-desc");
+        if (nameInput) nameInput.value = "";
+        if (descInput) descInput.value = "";
+        const saveBtn = document.getElementById("admin-save-spot-btn");
+        if (saveBtn) {
+            saveBtn.onclick = () => adminSaveSpotFromMarker(marker);
+        }
+    }
     nameEl.textContent = "Yüklənir...";
     addressEl.textContent = "";
     phoneEl.textContent = "";
@@ -507,6 +527,10 @@ function updateSidebar(marker) {
 
                 nameEl.textContent = placeReq.displayName || "Ad tapılmadı";
                 marker.title = placeReq.displayName || "Ad tapılmadı";
+                const adminNameInput = document.getElementById("admin-spot-name");
+                if (adminNameInput && !adminNameInput.value && placeReq.displayName) {
+                    adminNameInput.value = placeReq.displayName;
+                }
 
                 if (placeReq.photos && placeReq.photos.length > 0) {
                     const uri = placeReq.photos[0].getURI({ maxHeight: 360 });
@@ -1113,6 +1137,8 @@ function openSpotSidebar(spot) {
     const descEl = document.getElementById("spot-description");
     const checkinBtn = document.getElementById("sidebar-checkin-btn");
     const removeMarkerBtn = document.getElementById("sidebar-remove-marker-btn");
+    const adminAddBox = document.getElementById("admin-add-spot-box");
+    const adminDeleteBtn = document.getElementById("admin-delete-spot-btn");
     const nameEl = document.getElementById("place-name");
     const addressEl = document.getElementById("place-address");
     const phoneEl = document.getElementById("place-phone");
@@ -1151,6 +1177,17 @@ function openSpotSidebar(spot) {
 
     if (removeMarkerBtn) {
         removeMarkerBtn.style.display = "none";
+    }
+    if (adminAddBox) {
+        adminAddBox.style.display = "none";
+    }
+    if (adminDeleteBtn) {
+        if (typeof isSuperuser !== "undefined" && isSuperuser) {
+            adminDeleteBtn.style.display = "inline-flex";
+            adminDeleteBtn.onclick = () => adminDeleteSpot(spot);
+        } else {
+            adminDeleteBtn.style.display = "none";
+        }
     }
 
     if (checkinBtn) {
@@ -1466,6 +1503,142 @@ window.claimQuest = function (questId) {
 };
 
 // ================================
+// ADMIN IN-APP MODERATION & MAP EDITOR
+// ================================
+function adminSaveSpotFromMarker(marker) {
+    const pos = getMarkerLatLng(marker);
+    if (!pos) return;
+
+    const name = (document.getElementById("admin-spot-name")?.value || "").trim() || marker.title || "Yeni Məkan";
+    const category = document.getElementById("admin-spot-category")?.value || "historical";
+    const amount = parseInt(document.getElementById("admin-spot-amount")?.value || "20", 10);
+    const radius_meters = parseInt(document.getElementById("admin-spot-radius")?.value || "50", 10);
+    const description = (document.getElementById("admin-spot-desc")?.value || "").trim();
+    const address = (document.getElementById("place-address")?.textContent || "").trim();
+
+    fetch("/locations/admin-api/add-spot/", {
+        method: "POST",
+        headers: {
+            "X-CSRFToken": getCookie("csrftoken"),
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+            name,
+            category,
+            amount,
+            radius_meters,
+            description,
+            address,
+            lat: pos.lat,
+            lng: pos.lng,
+        }),
+    })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === "ok" && data.spot) {
+                showTopNotification(data.message);
+                removeMarker(marker);
+                addCoinMarker(data.spot);
+                applyCategoryFilter();
+                openSpotSidebar(coins[coins.length - 1]);
+            } else {
+                showTopNotification(data.message || "Xəta baş verdi!", "error");
+            }
+        })
+        .catch(() => showTopNotification("Xəta baş verdi!", "error"));
+}
+
+function adminDeleteSpot(spot) {
+    if (!confirm(`'${spot.name}' məkanını xəritədən silmək istəyirsiniz?`)) return;
+
+    fetch(`/locations/admin-api/delete-spot/${spot.id}/`, {
+        method: "POST",
+        headers: { "X-CSRFToken": getCookie("csrftoken") },
+    })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === "ok") {
+                showTopNotification(data.message, "info");
+                if (spot.marker) spot.marker.map = null;
+                coins = coins.filter(c => c.id !== spot.id);
+                hideSidebar();
+            } else {
+                showTopNotification(data.message || "Silinmədi!", "error");
+            }
+        })
+        .catch(() => showTopNotification("Xəta baş verdi!", "error"));
+}
+
+function toggleAdminAllUsers(btn) {
+    showingAdminAllUsers = !showingAdminAllUsers;
+    btn.classList.toggle("active", showingAdminAllUsers);
+
+    if (!showingAdminAllUsers) {
+        clearPlayerMarkers();
+        showTopNotification("🛡️ Admin görünüşü bağlandı.", "info");
+        return;
+    }
+
+    showingNearbyPlayers = false;
+    document.getElementById("nearby-players-btn")?.classList.remove("active");
+    if (nearbyRefreshTimer) {
+        clearInterval(nearbyRefreshTimer);
+        nearbyRefreshTimer = null;
+    }
+
+    fetch("/locations/admin-api/all-locations/")
+        .then(res => res.json())
+        .then(data => {
+            clearPlayerMarkers();
+            const players = data.players || [];
+            if (players.length === 0) {
+                showTopNotification("🛡️ Konumu qeydə alınmış istifadəçi yoxdur.", "info");
+                return;
+            }
+            players.forEach(p => {
+                const wrapper = document.createElement("div");
+                wrapper.className = "map-player-marker";
+                wrapper.style.cursor = "pointer";
+
+                const avatarWrap = document.createElement("div");
+                avatarWrap.className = "map-user-marker";
+                const img = document.createElement("img");
+                img.className = "map-user-avatar";
+                img.style.borderColor = !p.is_active ? "#ef4444" : (p.share_live_location ? "#10b981" : "#f59e0b");
+                img.src = p.avatar_url || defaultAvatarUrl;
+                img.alt = p.display_name || p.username;
+                avatarWrap.appendChild(img);
+
+                const tag = document.createElement("span");
+                tag.className = "map-player-tag";
+                tag.textContent = `${!p.is_active ? "🚫 " : ""}${p.display_name || p.username}`;
+
+                wrapper.appendChild(avatarWrap);
+                wrapper.appendChild(tag);
+
+                const pm = new google.maps.marker.AdvancedMarkerElement({
+                    position: { lat: p.lat, lng: p.lng },
+                    map: map,
+                    title: p.display_name || p.username,
+                    content: wrapper,
+                    gmpClickable: true,
+                });
+                pm.addListener("gmp-click", (e) => {
+                    if (e && e.domEvent && typeof e.domEvent.stopPropagation === "function") {
+                        e.domEvent.stopPropagation();
+                    }
+                    suppressNextMapClick = true;
+                    setTimeout(() => { suppressNextMapClick = false; }, 100);
+                    if (p.profile_url) window.location.href = p.profile_url;
+                });
+                playerMarkers.push(pm);
+            });
+            showTopNotification(`🛡️ Admin: ${players.length} istifadəçinin yeri xəritədə göstərildi.`);
+        })
+        .catch(() => showTopNotification("İstifadəçilər yüklənmədi.", "error"));
+}
+
+// ================================
 // STEAM-STYLE MARKET & PURCHASE HISTORY
 // ================================
 const THEME_SWATCHES = {
@@ -1629,6 +1802,142 @@ window.buyShopItem = function (itemId) {
         .catch(() => showTopNotification("Xəta baş verdi!", "error"));
 };
 
+// ================================
+// ADMIN IN-APP MODERATION & MAP EDITOR
+// ================================
+function adminSaveSpotFromMarker(marker) {
+    const pos = getMarkerLatLng(marker);
+    if (!pos) return;
+
+    const name = (document.getElementById("admin-spot-name")?.value || "").trim() || marker.title || "Yeni Məkan";
+    const category = document.getElementById("admin-spot-category")?.value || "historical";
+    const amount = parseInt(document.getElementById("admin-spot-amount")?.value || "20", 10);
+    const radius_meters = parseInt(document.getElementById("admin-spot-radius")?.value || "50", 10);
+    const description = (document.getElementById("admin-spot-desc")?.value || "").trim();
+    const address = (document.getElementById("place-address")?.textContent || "").trim();
+
+    fetch("/locations/admin-api/add-spot/", {
+        method: "POST",
+        headers: {
+            "X-CSRFToken": getCookie("csrftoken"),
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+            name,
+            category,
+            amount,
+            radius_meters,
+            description,
+            address,
+            lat: pos.lat,
+            lng: pos.lng,
+        }),
+    })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === "ok" && data.spot) {
+                showTopNotification(data.message);
+                removeMarker(marker);
+                addCoinMarker(data.spot);
+                applyCategoryFilter();
+                openSpotSidebar(coins[coins.length - 1]);
+            } else {
+                showTopNotification(data.message || "Xəta baş verdi!", "error");
+            }
+        })
+        .catch(() => showTopNotification("Xəta baş verdi!", "error"));
+}
+
+function adminDeleteSpot(spot) {
+    if (!confirm(`'${spot.name}' məkanını xəritədən silmək istəyirsiniz?`)) return;
+
+    fetch(`/locations/admin-api/delete-spot/${spot.id}/`, {
+        method: "POST",
+        headers: { "X-CSRFToken": getCookie("csrftoken") },
+    })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === "ok") {
+                showTopNotification(data.message, "info");
+                if (spot.marker) spot.marker.map = null;
+                coins = coins.filter(c => c.id !== spot.id);
+                hideSidebar();
+            } else {
+                showTopNotification(data.message || "Silinmədi!", "error");
+            }
+        })
+        .catch(() => showTopNotification("Xəta baş verdi!", "error"));
+}
+
+function toggleAdminAllUsers(btn) {
+    showingAdminAllUsers = !showingAdminAllUsers;
+    btn.classList.toggle("active", showingAdminAllUsers);
+
+    if (!showingAdminAllUsers) {
+        clearPlayerMarkers();
+        showTopNotification("🛡️ Admin görünüşü bağlandı.", "info");
+        return;
+    }
+
+    showingNearbyPlayers = false;
+    document.getElementById("nearby-players-btn")?.classList.remove("active");
+    if (nearbyRefreshTimer) {
+        clearInterval(nearbyRefreshTimer);
+        nearbyRefreshTimer = null;
+    }
+
+    fetch("/locations/admin-api/all-locations/")
+        .then(res => res.json())
+        .then(data => {
+            clearPlayerMarkers();
+            const players = data.players || [];
+            if (players.length === 0) {
+                showTopNotification("🛡️ Konumu qeydə alınmış istifadəçi yoxdur.", "info");
+                return;
+            }
+            players.forEach(p => {
+                const wrapper = document.createElement("div");
+                wrapper.className = "map-player-marker";
+                wrapper.style.cursor = "pointer";
+
+                const avatarWrap = document.createElement("div");
+                avatarWrap.className = "map-user-marker";
+                const img = document.createElement("img");
+                img.className = "map-user-avatar";
+                img.style.borderColor = !p.is_active ? "#ef4444" : (p.share_live_location ? "#10b981" : "#f59e0b");
+                img.src = p.avatar_url || defaultAvatarUrl;
+                img.alt = p.display_name || p.username;
+                avatarWrap.appendChild(img);
+
+                const tag = document.createElement("span");
+                tag.className = "map-player-tag";
+                tag.textContent = `${!p.is_active ? "🚫 " : ""}${p.display_name || p.username}`;
+
+                wrapper.appendChild(avatarWrap);
+                wrapper.appendChild(tag);
+
+                const pm = new google.maps.marker.AdvancedMarkerElement({
+                    position: { lat: p.lat, lng: p.lng },
+                    map: map,
+                    title: p.display_name || p.username,
+                    content: wrapper,
+                    gmpClickable: true,
+                });
+                pm.addListener("gmp-click", (e) => {
+                    if (e && e.domEvent && typeof e.domEvent.stopPropagation === "function") {
+                        e.domEvent.stopPropagation();
+                    }
+                    suppressNextMapClick = true;
+                    setTimeout(() => { suppressNextMapClick = false; }, 100);
+                    if (p.profile_url) window.location.href = p.profile_url;
+                });
+                playerMarkers.push(pm);
+            });
+            showTopNotification(`🛡️ Admin: ${players.length} istifadəçinin yeri xəritədə göstərildi.`);
+        })
+        .catch(() => showTopNotification("İstifadəçilər yüklənmədi.", "error"));
+}
+
 window.equipShopItem = function (itemType, itemId) {
     fetch("/locations/shop/equip/", {
         method: "POST",
@@ -1667,3 +1976,139 @@ window.equipShopItem = function (itemType, itemId) {
         })
         .catch(() => showTopNotification("Xəta baş verdi!", "error"));
 };
+
+// ================================
+// ADMIN IN-APP MODERATION & MAP EDITOR
+// ================================
+function adminSaveSpotFromMarker(marker) {
+    const pos = getMarkerLatLng(marker);
+    if (!pos) return;
+
+    const name = (document.getElementById("admin-spot-name")?.value || "").trim() || marker.title || "Yeni Məkan";
+    const category = document.getElementById("admin-spot-category")?.value || "historical";
+    const amount = parseInt(document.getElementById("admin-spot-amount")?.value || "20", 10);
+    const radius_meters = parseInt(document.getElementById("admin-spot-radius")?.value || "50", 10);
+    const description = (document.getElementById("admin-spot-desc")?.value || "").trim();
+    const address = (document.getElementById("place-address")?.textContent || "").trim();
+
+    fetch("/locations/admin-api/add-spot/", {
+        method: "POST",
+        headers: {
+            "X-CSRFToken": getCookie("csrftoken"),
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+            name,
+            category,
+            amount,
+            radius_meters,
+            description,
+            address,
+            lat: pos.lat,
+            lng: pos.lng,
+        }),
+    })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === "ok" && data.spot) {
+                showTopNotification(data.message);
+                removeMarker(marker);
+                addCoinMarker(data.spot);
+                applyCategoryFilter();
+                openSpotSidebar(coins[coins.length - 1]);
+            } else {
+                showTopNotification(data.message || "Xəta baş verdi!", "error");
+            }
+        })
+        .catch(() => showTopNotification("Xəta baş verdi!", "error"));
+}
+
+function adminDeleteSpot(spot) {
+    if (!confirm(`'${spot.name}' məkanını xəritədən silmək istəyirsiniz?`)) return;
+
+    fetch(`/locations/admin-api/delete-spot/${spot.id}/`, {
+        method: "POST",
+        headers: { "X-CSRFToken": getCookie("csrftoken") },
+    })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === "ok") {
+                showTopNotification(data.message, "info");
+                if (spot.marker) spot.marker.map = null;
+                coins = coins.filter(c => c.id !== spot.id);
+                hideSidebar();
+            } else {
+                showTopNotification(data.message || "Silinmədi!", "error");
+            }
+        })
+        .catch(() => showTopNotification("Xəta baş verdi!", "error"));
+}
+
+function toggleAdminAllUsers(btn) {
+    showingAdminAllUsers = !showingAdminAllUsers;
+    btn.classList.toggle("active", showingAdminAllUsers);
+
+    if (!showingAdminAllUsers) {
+        clearPlayerMarkers();
+        showTopNotification("🛡️ Admin görünüşü bağlandı.", "info");
+        return;
+    }
+
+    showingNearbyPlayers = false;
+    document.getElementById("nearby-players-btn")?.classList.remove("active");
+    if (nearbyRefreshTimer) {
+        clearInterval(nearbyRefreshTimer);
+        nearbyRefreshTimer = null;
+    }
+
+    fetch("/locations/admin-api/all-locations/")
+        .then(res => res.json())
+        .then(data => {
+            clearPlayerMarkers();
+            const players = data.players || [];
+            if (players.length === 0) {
+                showTopNotification("🛡️ Konumu qeydə alınmış istifadəçi yoxdur.", "info");
+                return;
+            }
+            players.forEach(p => {
+                const wrapper = document.createElement("div");
+                wrapper.className = "map-player-marker";
+                wrapper.style.cursor = "pointer";
+
+                const avatarWrap = document.createElement("div");
+                avatarWrap.className = "map-user-marker";
+                const img = document.createElement("img");
+                img.className = "map-user-avatar";
+                img.style.borderColor = !p.is_active ? "#ef4444" : (p.share_live_location ? "#10b981" : "#f59e0b");
+                img.src = p.avatar_url || defaultAvatarUrl;
+                img.alt = p.display_name || p.username;
+                avatarWrap.appendChild(img);
+
+                const tag = document.createElement("span");
+                tag.className = "map-player-tag";
+                tag.textContent = `${!p.is_active ? "🚫 " : ""}${p.display_name || p.username}`;
+
+                wrapper.appendChild(avatarWrap);
+                wrapper.appendChild(tag);
+
+                const pm = new google.maps.marker.AdvancedMarkerElement({
+                    position: { lat: p.lat, lng: p.lng },
+                    map: map,
+                    title: p.display_name || p.username,
+                    content: wrapper,
+                    gmpClickable: true,
+                });
+                pm.addListener("gmp-click", (e) => {
+                    if (e && e.domEvent && typeof e.domEvent.stopPropagation === "function") {
+                        e.domEvent.stopPropagation();
+                    }
+                    suppressNextMapClick = true;
+                    setTimeout(() => { suppressNextMapClick = false; }, 100);
+                    if (p.profile_url) window.location.href = p.profile_url;
+                });
+                playerMarkers.push(pm);
+            });
+            showTopNotification(`🛡️ Admin: ${players.length} istifadəçinin yeri xəritədə göstərildi.`);
+        })
+        .catch(() => showTopNotification("İstifadəçilər yüklənmədi.", "error"));
+}

@@ -110,6 +110,11 @@
             <button id="nearby-players-btn" class="fab-btn" title="Yaxındakı dostları göstər" aria-label="Dostlar">
                 <svg class="ui-ico" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
             </button>
+            {% if user.is_superuser %}
+                <button id="admin-all-users-btn" class="fab-btn" title="Admin: Bütün istifadəçilərin yerini göstər" aria-label="Admin İstifadəçilər" style="border-color: rgba(239,68,68,0.55); color:#f87171;">
+                    🛡️
+                </button>
+            {% endif %}
         {% endif %}
         <button id="my-location-btn" class="fab-btn" title="Mənim mövqeyim" aria-label="Mənim mövqeyim">
             <svg class="ui-ico" viewBox="0 0 24 24"><line x1="2" y1="12" x2="5" y2="12"></line><line x1="19" y1="12" x2="22" y2="12"></line><line x1="12" y1="2" x2="12" y2="5"></line><line x1="12" y1="19" x2="12" y2="22"></line><circle cx="12" cy="12" r="7"></circle><circle cx="12" cy="12" r="2"></circle></svg>
@@ -141,7 +146,32 @@
                 </div>
                 <button type="button" id="sidebar-directions-btn" class="btn btn-primary">Yol tarifi al</button>
                 <button type="button" id="sidebar-remove-marker-btn" class="btn btn-subtle">Sancağı sil</button>
+                {% if user.is_superuser %}
+                    <button type="button" id="admin-delete-spot-btn" class="btn" style="display:none; background:rgba(229,72,77,0.16); color:#f87171; border:1px solid rgba(229,72,77,0.35);">🗑️ Admin: Bu Məkanı Sil</button>
+                {% endif %}
             </div>
+
+            {% if user.is_superuser %}
+            <div id="admin-add-spot-box" style="display:none; margin-top:14px; padding:12px; border-radius:12px; background:rgba(239,68,68,0.08); border:1px solid rgba(239,68,68,0.3);">
+                <div style="font-size:13px; font-weight:700; color:#f87171; margin-bottom:10px;">🛡️ Admin: Buraya Coin / Məkan Əlavə Et</div>
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                    <input type="text" id="admin-spot-name" class="form-control" placeholder="Məkan adı (məs: Tarixi Qala)">
+                    <select id="admin-spot-category" class="form-control">
+                        <option value="historical">🏛️ Tarixi Məkan</option>
+                        <option value="restaurant">🍽️ Restoran & Kafe</option>
+                        <option value="landmark">📸 Görməli Yer</option>
+                        <option value="park">🌿 Park & Bulvar</option>
+                        <option value="coin">🪙 Ümumi Coin</option>
+                    </select>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                        <input type="number" id="admin-spot-amount" class="form-control" value="20" min="1" max="10000" placeholder="Coin (məs: 20)">
+                        <input type="number" id="admin-spot-radius" class="form-control" value="50" min="10" max="500" placeholder="Radius (m)">
+                    </div>
+                    <textarea id="admin-spot-desc" class="form-control" rows="2" placeholder="Məkan haqqında qısa təsvir (istəyə bağlı)"></textarea>
+                    <button type="button" id="admin-save-spot-btn" class="btn btn-primary" style="background:#dc2626;">➕ Məkanı Xəritəyə Əlavə Et</button>
+                </div>
+            </div>
+            {% endif %}
 
             <div id="route-info" style="display:none;">
                 <h4>Marşrut məlumatı</h4>
@@ -352,6 +382,7 @@
 
     <script>
         const isUserAuthenticated = {{ user.is_authenticated|yesno:"true,false" }};
+        const isSuperuser = {{ user.is_superuser|yesno:"true,false" }};
         const currentUsername = "{{ user.username|escapejs }}";
         const userAvatarUrl = "{{ user_avatar_url|escapejs }}";
         const userFrameUrl = "{{ user_frame_url|escapejs }}";

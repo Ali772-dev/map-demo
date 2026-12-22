@@ -375,3 +375,38 @@ class LocationsAppTests(TestCase):
         self.assertEqual(unlock_eq.status_code, 200)
         self.profile.refresh_from_db()
         self.assertEqual(self.profile.active_title_key, "historical:1")
+
+    def test_admin_moderation_and_map_spot_apis(self):
+        # Regular user must get 403
+        self.client.login(username="alice", password="Password123!")
+        forbid = self.client.post(
+            reverse("locations:admin_add_spot"),
+            data=json.dumps({"name": "Hack Spot", "category": "historical", "lat": 39.82, "lng": 46.75, "amount": 20}),
+            content_type="application/json",
+        )
+        self.assertEqual(forbid.status_code, 403)
+        self.assertEqual(self.client.get(reverse("locations:admin_all_locations")).status_code, 403)
+
+        # Superuser can add spot, view all locations, ban/unban user, and delete spot
+        User.objects.create_superuser(username="superadmin", email="s@a.com", password="Password123!")
+        self.client.login(username="superadmin", password="Password123!")
+
+        add_res = self.client.post(
+            reverse("locations:admin_add_spot"),
+            data=json.dumps({"name": "Yeni Tarixi Qala", "category": "historical", "lat": 39.82, "lng": 46.75, "amount": 20}),
+            content_type="application/json",
+        )
+        self.assertEqual(add_res.status_code, 200)
+        spot_id = add_res.json()["spot"]["id"]
+
+        locs = self.client.get(reverse("locations:admin_all_locations")).json()["players"]
+        self.assertTrue(any(p["username"] == "bob" for p in locs))
+
+        ban_res = self.client.post(reverse("locations:admin_toggle_ban", args=[self.other_user.id]))
+        self.assertEqual(ban_res.status_code, 200)
+        self.other_user.refresh_from_db()
+        self.assertFalse(self.other_user.is_active)
+
+        del_res = self.client.post(reverse("locations:admin_delete_spot", args=[spot_id]))
+        self.assertEqual(del_res.status_code, 200)
+        self.assertFalse(Coin.objects.filter(id=spot_id).exists())

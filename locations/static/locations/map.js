@@ -2429,6 +2429,9 @@ function loadCoinsFromBackend() {
             coins = [];
             data.forEach(c => addCoinMarker(c));
             applyCategoryFilter();
+            if (typeof window.cacheXankendiSpots === "function") {
+                window.cacheXankendiSpots(coins);
+            }
         })
         .catch(err => console.error(err));
 }

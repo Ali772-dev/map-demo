@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'locations/map.css' %}?v=nav16">
+    <link rel="stylesheet" href="{% static 'locations/map.css' %}?v=nav17">
 </head>
 <body data-theme="{{ user_theme_code|default:'default' }}">
     <!-- Bildirişlər -->
@@ -161,6 +161,35 @@
         <div class="map-layers-tools">
             <button type="button" id="toggle-3d-tilt-btn" class="map-layer-tool-btn">🏙️ 3D Baxış</button>
             <button type="button" id="reset-north-btn" class="map-layer-tool-btn">🧭 Şimal (0°)</button>
+        </div>
+        <div class="map-layers-divider"></div>
+        <div class="map-layers-title">📴 Xankəndi Offline</div>
+        <div id="offline-pack-status" class="offline-pack-status">Xankəndi küçələri (~1.5 MB) telefon yaddaşına yüklənir</div>
+        <div class="map-layers-tools" style="margin-top:6px;">
+            <button type="button" id="download-xankendi-offline-btn" class="map-layer-tool-btn" onclick="downloadXankendiOfflinePack()">📥 Yüklə</button>
+            <button type="button" class="map-layer-tool-btn" onclick="openXankendiOfflineMode()">🗺️ Offline Aç</button>
+        </div>
+    </div>
+
+    <!-- Xankəndi Offline Xəritə Overlay (İnternetsiz Avtomatik və ya Əl ilə Açılır) -->
+    <div id="offline-map-overlay" class="offline-map-overlay" style="display:none;">
+        <div class="offline-map-topbar">
+            <div class="offline-map-title">
+                <span class="offline-dot"></span>
+                <strong>Xankəndi Offline Xəritə</strong>
+            </div>
+            <button type="button" class="offline-close-btn" onclick="closeXankendiOfflineMode()">Online-a qayıt</button>
+        </div>
+        <canvas id="offline-map-canvas" class="offline-map-canvas"></canvas>
+        <div class="offline-map-controls">
+            <button type="button" id="offline-zoom-in" class="offline-ctrl-btn" aria-label="Yaxınlaşdır">+</button>
+            <button type="button" id="offline-zoom-out" class="offline-ctrl-btn" aria-label="Uzaqlaşdır">−</button>
+            <button type="button" id="offline-center-gps" class="offline-ctrl-btn" aria-label="Mənim mövqeyim">⌖</button>
+        </div>
+        <div id="offline-spot-card" class="offline-spot-card" style="display:none;">
+            <strong id="offline-spot-title">Məkan</strong>
+            <div id="offline-spot-meta" class="offline-spot-meta"></div>
+            <button type="button" id="offline-spot-checkin-btn" class="offline-checkin-btn">🪙 Offline Ziyarət Et</button>
         </div>
     </div>
 
@@ -476,7 +505,8 @@
         const defaultAvatarUrl = "{% static 'locations/maps-and-flags.png' %}";
         let shareLiveLocation = {{ user_share_live_location|yesno:"true,false" }};
     </script>
-    <script src="{% static 'locations/map.js' %}?v=nav16"></script>
+    <script src="{% static 'locations/map.js' %}?v=nav17"></script>
+    <script src="{% static 'locations/offline_xankendi.js' %}?v=nav17"></script>
     <script
         src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places,geometry,routes,marker&callback=initMap"
         async

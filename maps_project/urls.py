@@ -8,6 +8,7 @@ from django.conf.urls.static import static
 
 urlpatterns = [
     path('', RedirectView.as_view(pattern_name='locations:map', permanent=False), name='home'),
+    path('sw.js', loc_views.service_worker_view, name='service_worker'),
     path('admin/', admin.site.urls),
     
     path('locations/', include('locations.urls', namespace='locations')),

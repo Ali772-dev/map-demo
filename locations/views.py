@@ -2947,3 +2947,18 @@ def download_apk_view(request):
         content_type='application/vnd.android.package-archive',
     )
     return response
+
+
+# -----------------------------
+# PWA Service Worker (/sw.js) — Xankəndi Offline Dəstəyi
+# -----------------------------
+def service_worker_view(request):
+    from django.http import HttpResponse
+    import os
+    sw_path = os.path.join(settings.BASE_DIR, 'locations', 'static', 'locations', 'sw.js')
+    with open(sw_path, 'r', encoding='utf-8') as f:
+        content = f.read()
+    resp = HttpResponse(content, content_type='application/javascript; charset=utf-8')
+    resp['Service-Worker-Allowed'] = '/'
+    resp['Cache-Control'] = 'no-cache'
+    return resp

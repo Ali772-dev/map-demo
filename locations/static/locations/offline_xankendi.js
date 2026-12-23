@@ -2,10 +2,10 @@
 // GeoQuest — Xankəndi Offline Xəritə (CARTO Voyager Google-tərzi + Tam HUD)
 // ============================================================================
 (function () {
-    const TILE_CACHE_NAME = "geoquest-xankendi-tiles-v3";
+    const TILE_CACHE_NAME = "geoquest-xankendi-tiles-v4";
     const SPOTS_STORAGE_KEY = "geoquest_xankendi_spots_v1";
     const QUEUE_STORAGE_KEY = "geoquest_offline_visits_v1";
-    const PACK_META_KEY = "geoquest_xankendi_pack_meta_v3";
+    const PACK_META_KEY = "geoquest_xankendi_pack_meta_v4";
     const QUESTS_CACHE_KEY = "geoquest_cached_quests_v1";
 
     // Xankəndi şəhəri sərhədləri (mərkəz: 39.8177, 46.7528)
@@ -44,7 +44,7 @@
     let offlineWatchId = null;
 
     function getTileUrl(z, x, y) {
-        return `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
+        return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`;
     }
 
     // ------------------------------------------------------------------------

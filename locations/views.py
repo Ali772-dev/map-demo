@@ -2967,8 +2967,8 @@ def service_worker_view(request):
 # -----------------------------
 # Android Tətbiq Versiya Yoxlaması (Avtomatik Yeniləmə Bildirişi)
 # -----------------------------
-LATEST_APK_VERSION_CODE = 11
-LATEST_APK_VERSION_NAME = "1.8.0"
+LATEST_APK_VERSION_CODE = 12
+LATEST_APK_VERSION_NAME = "1.8.1"
 LATEST_APK_CHANGELOG = (
     "• Tətbiq tamamilə bağlansa belə (swipe/kill) arxa planda fasiləsiz kəşf və coin bildirişi\n"
     "• Saxta GPS (Fake GPS) qoruması\n"

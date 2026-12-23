@@ -2,14 +2,18 @@ package com.geoquest.maps
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
@@ -26,6 +30,7 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -68,8 +73,65 @@ class MainActivity : AppCompatActivity() {
     private var pendingGeoOrigin: String? = null
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
     private var triedOfflineFallback: Boolean = false
+    private var activeApkDownloadId: Long = -1L
     @Volatile
     private var isAppInBackground: Boolean = false
+
+    private val downloadCompleteReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+            if (id != -1L && id == activeApkDownloadId) {
+                activeApkDownloadId = -1L
+                try {
+                    val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                    val apkUri = dm.getUriForDownloadedFile(id)
+                    if (apkUri != null) {
+                        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(apkUri, "application/vnd.android.package-archive")
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(installIntent)
+                    } else {
+                        Toast.makeText(context, "GeoQuest.apk Yükləmələr qovluğuna endirildi!", Toast.LENGTH_LONG).show()
+                    }
+                } catch (_: Exception) {
+                    Toast.makeText(context, "Yükləndi! Bildirişdən və ya Yükləmələr qovluğundan açaraq quraşdırın.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun startNativeApkDownload(url: String) {
+        runOnUiThread {
+            val fullUrl = if (url.startsWith("http")) {
+                url
+            } else {
+                BuildConfig.SERVER_URL.trimEnd('/') + url
+            }
+            try {
+                val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                val fileName = "GeoQuest_update_${System.currentTimeMillis() % 10000}.apk"
+                val req = DownloadManager.Request(Uri.parse(fullUrl)).apply {
+                    setTitle("GeoQuest Yeniləməsi")
+                    setDescription("Yeni versiya yüklənir...")
+                    setMimeType("application/vnd.android.package-archive")
+                    setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                    setAllowedOverMetered(true)
+                    setAllowedOverRoaming(true)
+                }
+                activeApkDownloadId = dm.enqueue(req)
+                Toast.makeText(this@MainActivity, "📲 GeoQuest.apk yüklənir... Yuxarı bildirimdən izləyin!", Toast.LENGTH_LONG).show()
+            } catch (_: Exception) {
+                try {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(fullUrl)).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(Intent.createChooser(intent, "APK yüklə"))
+                } catch (_: Exception) {}
+            }
+        }
+    }
 
     private fun isNetworkAvailable(): Boolean {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
@@ -159,19 +221,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun openExternalDownload(url: String) {
-            runOnUiThread {
-                try {
-                    val fullUrl = if (url.startsWith("http")) {
-                        url
-                    } else {
-                        BuildConfig.SERVER_URL.trimEnd('/') + url
-                    }
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(fullUrl)).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    startActivity(intent)
-                } catch (_: Exception) {}
-            }
+            startNativeApkDownload(url)
         }
     }
 
@@ -273,6 +323,21 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.addJavascriptInterface(GeoQuestAndroidBridge(), "GeoQuestAndroid")
+        webView.setDownloadListener { url, _, _, _, _ ->
+            if (!url.isNullOrBlank()) {
+                startNativeApkDownload(url)
+            }
+        }
+
+        try {
+            val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(downloadCompleteReceiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                registerReceiver(downloadCompleteReceiver, filter)
+            }
+        } catch (_: Exception) {}
 
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -375,6 +440,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        try {
+            unregisterReceiver(downloadCompleteReceiver)
+        } catch (_: Exception) {}
         if (!NavigationForegroundService.isRunning) {
             activeInstance = null
         }

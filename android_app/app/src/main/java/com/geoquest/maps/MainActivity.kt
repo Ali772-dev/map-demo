@@ -148,6 +148,23 @@ class MainActivity : AppCompatActivity() {
             }
             return raw
         }
+
+        @JavascriptInterface
+        fun getAppVersionCode(): Int = BuildConfig.VERSION_CODE
+
+        @JavascriptInterface
+        fun getAppVersionName(): String = BuildConfig.VERSION_NAME
+
+        @JavascriptInterface
+        fun openExternalUrl(url: String) {
+            runOnUiThread {
+                try {
+                    val fullUrl = if (url.startsWith("http")) url else BuildConfig.SERVER_URL.trimEnd('/') + url
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(fullUrl))
+                    startActivity(intent)
+                } catch (_: Exception) {}
+            }
+        }
     }
 
     private fun startBackgroundExplorerIfPermitted() {

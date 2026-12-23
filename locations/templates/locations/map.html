@@ -452,6 +452,26 @@
         </div>
     </div>
 
+    <!-- APK Avtomatik Yeniləmə Modalı (Yalnız köhnə APK versiyalarında açılır) -->
+    <div class="modal-overlay" id="appUpdateOverlay" onclick="closeAllModals()"></div>
+    <div class="modal-card" id="appUpdateModal">
+        <div class="modal-header">
+            <h3>🚀 Yeni versiya mövcuddur</h3>
+            <button type="button" class="modal-close-x" onclick="closeAllModals()" aria-label="Bağla">
+                <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+        </div>
+        <div style="margin-bottom:12px; font-size:13px; color:var(--text-secondary);">
+            Cari versiya: <strong id="update-current-ver" style="color:var(--text-main);">-</strong> →
+            Yeni versiya: <strong id="update-latest-ver" style="color:var(--primary);">-</strong>
+        </div>
+        <div id="update-changelog" style="white-space:pre-line; font-size:13px; line-height:1.55; padding:12px; border-radius:10px; background:#141415; border:1px solid var(--border); color:var(--text-main); margin-bottom:16px;"></div>
+        <div style="display:flex; gap:8px;">
+            <button type="button" id="update-download-now-btn" class="btn btn-checkin" style="flex:1;">📲 İndi Yenilə</button>
+            <button type="button" class="btn btn-subtle" onclick="closeAllModals()">Sonra</button>
+        </div>
+    </div>
+
     <!-- Xəritə -->
     <div id="map"></div>
 
@@ -504,7 +524,7 @@
         const defaultAvatarUrl = "{% static 'locations/maps-and-flags.png' %}";
         let shareLiveLocation = {{ user_share_live_location|yesno:"true,false" }};
     </script>
-    <script src="{% static 'locations/map.js' %}?v=nav22"></script>
+    <script src="{% static 'locations/map.js' %}?v=nav23"></script>
     <script src="{% static 'locations/offline_xankendi.js' %}?v=nav22"></script>
     <script
         src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places,geometry,routes,marker&callback=initMap"

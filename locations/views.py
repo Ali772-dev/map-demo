@@ -2962,3 +2962,25 @@ def service_worker_view(request):
     resp['Service-Worker-Allowed'] = '/'
     resp['Cache-Control'] = 'no-cache'
     return resp
+
+
+# -----------------------------
+# Android APK Avtomatik Yeniləmə Versiya API-si
+# -----------------------------
+LATEST_APK_VERSION_CODE = 10
+LATEST_APK_VERSION_NAME = "1.7.0"
+LATEST_APK_CHANGELOG = (
+    "• Avtomatik tətbiqdaxili yeniləmə yoxlayıcısı\n"
+    "• Arxa planda avtomatik məkan kəşfi və anlıq coin bildirişləri\n"
+    "• Xankəndi Offline Xəritə + tam profil offline dəstəyi"
+)
+
+
+def app_version_view(request):
+    return JsonResponse({
+        "latest_version_code": LATEST_APK_VERSION_CODE,
+        "latest_version_name": LATEST_APK_VERSION_NAME,
+        "changelog": LATEST_APK_CHANGELOG,
+        "download_url": "/locations/download-apk/",
+        "force_update": False,
+    })

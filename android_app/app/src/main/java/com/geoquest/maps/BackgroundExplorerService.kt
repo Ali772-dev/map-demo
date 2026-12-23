@@ -142,14 +142,14 @@ class BackgroundExplorerService : Service(), LocationListener {
 
         return NotificationCompat.Builder(this, CHANNEL_BG)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("GeoQuest Avtomatik Kəşf aktivdir")
-            .setContentText("Məkanlara yaxınlaşanda coinlər avtomatik toplanacaq")
+            .setContentTitle("GeoQuest")
+            .setContentText("Arxa plan kəşfi aktivdir")
             .setContentIntent(openPending)
             .setOngoing(true)
             .setSilent(true)
             .setShowWhen(false)
             .setPriority(NotificationCompat.PRIORITY_MIN)
-            .addAction(0, "Dayandır", stopPending)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
             .build()
     }
 

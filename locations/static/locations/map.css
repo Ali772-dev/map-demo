@@ -3236,6 +3236,38 @@ body.offline-map-open .fab-group {
     color: #ffffff;
 }
 
+#sidebar .close-btn {
+    position: sticky !important;
+    top: 0 !important;
+    right: 0 !important;
+    float: right;
+    margin-bottom: -30px;
+    z-index: 30;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: rgba(20, 20, 21, 0.86);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid var(--border-strong);
+    color: var(--text-main);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+#sidebar .close-btn:hover {
+    background: var(--surface-raised);
+    color: #ffffff;
+}
+
+#sidebar .form-control {
+    background: #141415;
+    color: var(--text-main);
+    border: 1px solid var(--border-strong);
+}
+
 .download-apk-pill {
     background: rgba(212, 162, 89, 0.16) !important;
     color: var(--primary) !important;

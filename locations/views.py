@@ -2967,11 +2967,11 @@ def service_worker_view(request):
 # -----------------------------
 # Android Tətbiq Versiya Yoxlaması (Avtomatik Yeniləmə Bildirişi)
 # -----------------------------
-LATEST_APK_VERSION_CODE = 17
-LATEST_APK_VERSION_NAME = "1.8.6"
+LATEST_APK_VERSION_CODE = 18
+LATEST_APK_VERSION_NAME = "1.8.7"
 LATEST_APK_CHANGELOG = (
-    "• 👁️ Arxa plan bildirişi yeniləndi\n"
-    "• Stabil arxa plan kəşfi və avtomatik coin bildirişləri"
+    "• 'Devrə xarici burax' basıldıqdan sonra tətbiqi yenidən açanda arxa plan xidməti avtomatik aktiv olur\n"
+    "• 👁️ Böyük Qardaş bildirişi düzəldildi"
 )
 
 

@@ -41,7 +41,7 @@ class BackgroundExplorerService : Service(), LocationListener {
         const val KEY_SPOTS_JSON = "spots_json"
         const val KEY_VISITED_TODAY = "visited_today_keys"
         const val KEY_PENDING_VISITS = "pending_visits_json"
-        const val KEY_ENABLED = "bg_explorer_enabled_v2"
+        const val KEY_ENABLED = "bg_explorer_enabled_v3"
 
         const val CHANNEL_BG = "geoquest_bg_explorer_v4"
         const val CHANNEL_REWARD = "geoquest_coin_rewards"
@@ -67,8 +67,8 @@ class BackgroundExplorerService : Service(), LocationListener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action ?: ACTION_START
         if (action == ACTION_STOP) {
-            getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit().putBoolean(KEY_ENABLED, false).apply()
+            // Bildirimdəki "Devrə xarici burax" yalnız hazırkı sessiyanı dayandırır;
+            // tətbiqi yenidən açanda arxa plan kəşfi avtomatik yenidən işə düşəcək!
             stopExplorer()
             return START_NOT_STICKY
         }

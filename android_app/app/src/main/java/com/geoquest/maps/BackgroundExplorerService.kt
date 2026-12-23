@@ -16,6 +16,7 @@ import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
+import android.os.PowerManager
 import android.webkit.CookieManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -36,9 +37,9 @@ class BackgroundExplorerService : Service(), LocationListener {
         const val KEY_SPOTS_JSON = "spots_json"
         const val KEY_VISITED_TODAY = "visited_today_keys"
         const val KEY_PENDING_VISITS = "pending_visits_json"
-        const val KEY_ENABLED = "bg_explorer_enabled"
+        const val KEY_ENABLED = "bg_explorer_enabled_v2"
 
-        const val CHANNEL_BG = "geoquest_bg_explorer_v3"
+        const val CHANNEL_BG = "geoquest_bg_explorer_v4"
         const val CHANNEL_REWARD = "geoquest_coin_rewards"
         const val NOTIF_ID_BG = 7101
 
@@ -50,6 +51,7 @@ class BackgroundExplorerService : Service(), LocationListener {
     }
 
     private var locationManager: LocationManager? = null
+    private var wakeLock: PowerManager.WakeLock? = null
     private var gpsListening = false
     private val ioExecutor = Executors.newSingleThreadExecutor()
 
@@ -79,6 +81,7 @@ class BackgroundExplorerService : Service(), LocationListener {
         }
 
         try {
+            val wasRunning = isRunning
             val notif = buildSilentOngoingNotification()
             // Android 12+ qaydası: hər startForegroundService çağırışında startForeground mütləq çağırılmalıdır!
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -87,7 +90,17 @@ class BackgroundExplorerService : Service(), LocationListener {
                 startForeground(NOTIF_ID_BG, notif)
             }
             isRunning = true
+            acquireWakeLock()
             startLowPowerLocationUpdates()
+            if (!wasRunning) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    android.widget.Toast.makeText(
+                        applicationContext,
+                        "🛰️ GeoQuest arxa plan kəşfi aktivdir!",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
             // Əgər əvvəlcədən yığılıb qalmış offline ziyarət varsa, internet varsa dərhal göndər
             ioExecutor.execute { flushPendingVisitsDirect() }
         } catch (e: Exception) {
@@ -169,8 +182,22 @@ class BackgroundExplorerService : Service(), LocationListener {
             .setSilent(true)
             .setShowWhen(false)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(0, "Devrə xarici burax", stopPending)
             .build()
+    }
+
+    private fun acquireWakeLock() {
+        try {
+            if (wakeLock == null) {
+                val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "GeoQuest::BgExplorerWakeLock")
+                wakeLock?.setReferenceCounted(false)
+            }
+            if (wakeLock?.isHeld == false) {
+                wakeLock?.acquire(6 * 60 * 60 * 1000L)
+            }
+        } catch (_: Exception) {}
     }
 
     private fun startLowPowerLocationUpdates() {
@@ -415,6 +442,11 @@ class BackgroundExplorerService : Service(), LocationListener {
             if (gpsListening) {
                 locationManager?.removeUpdates(this)
                 gpsListening = false
+            }
+        } catch (_: Exception) {}
+        try {
+            if (wakeLock?.isHeld == true) {
+                wakeLock?.release()
             }
         } catch (_: Exception) {}
         try {

@@ -90,7 +90,14 @@ class BackgroundExplorerService : Service(), LocationListener {
             startLowPowerLocationUpdates()
             // Əgər əvvəlcədən yığılıb qalmış offline ziyarət varsa, internet varsa dərhal göndər
             ioExecutor.execute { flushPendingVisitsDirect() }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                android.widget.Toast.makeText(
+                    applicationContext,
+                    "GeoQuest arxa plan xətası: ${e.javaClass.simpleName}: ${e.message}",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
             stopSelf()
             return START_NOT_STICKY
         }
@@ -207,16 +214,8 @@ class BackgroundExplorerService : Service(), LocationListener {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // İstifadəçi tətbiqi son tətbiqlərdən sürüşdürüb tamamilə bağlasa belə servis aktiv qalsın!
-        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (prefs.getBoolean(KEY_ENABLED, true)) {
-            val restartIntent = Intent(applicationContext, BackgroundExplorerService::class.java).apply {
-                action = ACTION_START
-            }
-            try {
-                ContextCompat.startForegroundService(applicationContext, restartIntent)
-            } catch (_: Exception) {}
-        }
+        // Android 14+ qaydası: onTaskRemoved içində startForegroundService çağırmaq qadağandır;
+        // stopWithTask="false" və START_STICKY servisi zatən aktiv saxlayır.
         super.onTaskRemoved(rootIntent)
     }
 

@@ -2967,12 +2967,11 @@ def service_worker_view(request):
 # -----------------------------
 # Android Tətbiq Versiya Yoxlaması (Avtomatik Yeniləmə Bildirişi)
 # -----------------------------
-LATEST_APK_VERSION_CODE = 14
-LATEST_APK_VERSION_NAME = "1.8.3"
+LATEST_APK_VERSION_CODE = 15
+LATEST_APK_VERSION_NAME = "1.8.4"
 LATEST_APK_CHANGELOG = (
-    "• Arxa plan servisinin 5 saniyə sonra dayanma xətası tam düzəldildi\n"
-    "• Yuxarı bildirimdə 'GeoQuest arxa planda işləyir' + 'Devrə xarici burax' düyməsi\n"
-    "• Saxta GPS qoruması və avtomatik coin bildirişləri"
+    "• Android 14/15/16 arxa plan servisi (onTaskRemoved) düzəldildi\n"
+    "• Servis başlamazsa dəqiq səbəbini ekranda göstərir"
 )
 
 

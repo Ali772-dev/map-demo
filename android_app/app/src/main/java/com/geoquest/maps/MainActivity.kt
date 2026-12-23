@@ -240,7 +240,9 @@ class MainActivity : AppCompatActivity() {
         }
         try {
             ContextCompat.startForegroundService(this, intent)
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            Toast.makeText(this, "Servis başlamadı: ${e.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun requestBackgroundLocationIfNeeded() {

@@ -231,7 +231,7 @@
             if (typeof coins !== "undefined" && Array.isArray(coins) && coins.length > 0) {
                 window.cacheXankendiSpots(coins);
             }
-            // Tam Profil və Favoritlər səhifəsini də offline yaddaşa yaz
+            // Tam Profil və Favoritlər səhifələrini də offline yaddaşa əlavə et
             try {
                 const shellCache = await caches.open("geoquest-shell-v5");
                 await Promise.allSettled([

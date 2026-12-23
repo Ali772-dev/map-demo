@@ -58,14 +58,17 @@ self.addEventListener("fetch", (event) => {
         return;
     }
 
-    // 2. Xəritə, tam Profil, Favoritlər, statik və media (avatar/çərçivə) faylları: Network-first, offline Cache fallback
+    // 2. Xəritə, Tam Profil, Favoritlər, Mağaza, statik və media faylları: Network-first + Cache fallback
+    const cacheablePaths = [
+        "/locations/map/",
+        "/locations/profile/",
+        "/locations/favorites/",
+        "/locations/market/",
+    ];
     if (
         url.origin === self.location.origin &&
         (
-            url.pathname === "/locations/map/" ||
-            url.pathname === "/locations/profile/" ||
-            url.pathname === "/locations/favorites/" ||
-            url.pathname === "/locations/market/" ||
+            cacheablePaths.includes(url.pathname) ||
             url.pathname.startsWith("/static/locations/") ||
             url.pathname.startsWith("/media/")
         )

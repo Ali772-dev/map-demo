@@ -2967,11 +2967,11 @@ def service_worker_view(request):
 # -----------------------------
 # Android Tətbiq Versiya Yoxlaması (Avtomatik Yeniləmə Bildirişi)
 # -----------------------------
-LATEST_APK_VERSION_CODE = 16
-LATEST_APK_VERSION_NAME = "1.8.5"
+LATEST_APK_VERSION_CODE = 17
+LATEST_APK_VERSION_NAME = "1.8.6"
 LATEST_APK_CHANGELOG = (
-    "• Bildirimin 10 saniyə gecikmədən DƏRHAL görünməsi (FOREGROUND_SERVICE_IMMEDIATE)\n"
-    "• Arxa plan WakeLock əlavə edildi və köhnə bağlı ayar sıfırlandı"
+    "• 👁️ Arxa plan bildirişi yeniləndi\n"
+    "• Stabil arxa plan kəşfi və avtomatik coin bildirişləri"
 )
 
 

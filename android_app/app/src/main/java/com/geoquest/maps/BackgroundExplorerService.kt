@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.graphics.Typeface
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -17,6 +18,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.PowerManager
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.StyleSpan
 import android.webkit.CookieManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -162,20 +166,19 @@ class BackgroundExplorerService : Service(), LocationListener {
             this, 11, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val spotCount = try {
-            JSONArray(prefs.getString(KEY_SPOTS_JSON, "[]") ?: "[]").length()
-        } catch (_: Exception) { 0 }
-        val statusText = if (spotCount > 0) {
-            "$spotCount məkan izlənilir — yaxınlaşanda coin bildirişi gələcək"
-        } else {
-            "Məkanlara yaxınlaşanda coinlər avtomatik toplanacaq"
+        val rawText = "👁️ Böyük Qardaş səni izləyir — məkana çatanda coinini özü verəcək"
+        val statusText = SpannableString(rawText).apply {
+            val start = rawText.indexOf("Böyük Qardaş")
+            if (start >= 0) {
+                setSpan(StyleSpan(Typeface.BOLD), start, start + "Böyük Qardaş".length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
         }
 
         return NotificationCompat.Builder(this, CHANNEL_BG)
             .setSmallIcon(R.drawable.ic_nav_straight)
             .setContentTitle("GeoQuest arxa planda işləyir")
             .setContentText(statusText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(statusText))
             .setContentIntent(openPending)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

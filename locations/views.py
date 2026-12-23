@@ -3029,6 +3029,8 @@ def notifications_poll_view(request):
     lat = request.GET.get("lat")
     lng = request.GET.get("lng")
     after_id = request.GET.get("after_id", "0")
+    ua = (request.META.get("HTTP_USER_AGENT") or "").lower()
+    is_android_bg = (request.GET.get("source") == "android") or ("dalvik" in ua)
 
     user_lat = None
     user_lng = None
@@ -3045,9 +3047,15 @@ def notifications_poll_view(request):
     except (ValueError, TypeError):
         after_id_int = 0
 
-    # İstifadəçinin son canlı mövqeyini də yeniləyək (əgər giriş edibsə)
-    if request.user.is_authenticated and user_lat is not None and user_lng is not None:
-        Profile.objects.filter(user=request.user).update(latitude=user_lat, longitude=user_lng)
+    # İstifadəçinin son canlı mövqeyini yenilə, ya da GPS hələ gəlməyibsə profildəki son konumdan istifadə et
+    if request.user.is_authenticated:
+        if user_lat is not None and user_lng is not None:
+            Profile.objects.filter(user=request.user).update(latitude=user_lat, longitude=user_lng)
+        else:
+            prof = Profile.objects.filter(user=request.user).only("latitude", "longitude").first()
+            if prof and prof.latitude is not None and prof.longitude is not None:
+                user_lat = float(prof.latitude)
+                user_lng = float(prof.longitude)
 
     qs = PushNotification.objects.filter(is_active=True).filter(
         Q(expires_at__isnull=True) | Q(expires_at__gt=now)
@@ -3056,16 +3064,16 @@ def notifications_poll_view(request):
         qs = qs.filter(id__gt=after_id_int)
 
     delivered_ids = set()
-    if request.user.is_authenticated:
+    # Web tərəfində dublikatı DB ilə də blokla; Android arxa plan öz cihaz yaddaşındakı seen_push_ids ilə izləyir
+    # (beləliklə eyni hesabla PC-də bildiriş görsən belə telefona da bildiriş gəlir!)
+    if request.user.is_authenticated and not is_android_bg:
         delivered_ids = set(
             NotificationDelivery.objects.filter(user=request.user).values_list("notification_id", flat=True)
         )
 
     matched_notifications = []
-    max_id = after_id_int
+    max_matched_id = after_id_int
     for n in qs.select_related("target_spot").order_by("id")[:25]:
-        if n.id > max_id:
-            max_id = n.id
         if n.id in delivered_ids:
             continue
 
@@ -3104,6 +3112,9 @@ def notifications_poll_view(request):
             "created_at": timezone.localtime(n.created_at).strftime("%d.%m %H:%M"),
         })
 
+        if n.id > max_matched_id:
+            max_matched_id = n.id
+
         if request.user.is_authenticated:
             _, created = NotificationDelivery.objects.get_or_create(user=request.user, notification=n)
             if created:
@@ -3125,7 +3136,7 @@ def notifications_poll_view(request):
         })
 
     return JsonResponse({
-        "latest_id": max_id,
+        "latest_id": max_matched_id,
         "notifications": matched_notifications,
         "auto_rules": auto_rules,
     })

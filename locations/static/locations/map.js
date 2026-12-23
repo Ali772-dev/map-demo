@@ -4056,9 +4056,9 @@ function showWebGeoPushBanner(notif) {
 function pollGeoNotifications() {
     if (!navigator.onLine) return;
     const pos = typeof userMarker !== "undefined" && userMarker ? getMarkerLatLng(userMarker) : null;
-    const lastId = parseInt(localStorage.getItem("gq_last_push_id") || "0", 10) || 0;
+    const seenIds = new Set(JSON.parse(localStorage.getItem("gq_seen_push_ids") || "[]"));
     const params = new URLSearchParams();
-    params.set("after_id", String(lastId));
+    params.set("source", "web");
     if (pos) {
         params.set("lat", pos.lat.toFixed(6));
         params.set("lng", pos.lng.toFixed(6));
@@ -4073,11 +4073,11 @@ function pollGeoNotifications() {
                     window.GeoQuestAndroid.syncAutoRulesToAndroid(JSON.stringify(data.auto_rules));
                 } catch (_) {}
             }
-            if (data.latest_id && data.latest_id > lastId) {
-                localStorage.setItem("gq_last_push_id", String(data.latest_id));
-            }
-            const list = data.notifications || [];
+            const list = (data.notifications || []).filter(n => !seenIds.has(n.id));
             if (list.length > 0) {
+                list.forEach(n => seenIds.add(n.id));
+                const trimmed = Array.from(seenIds).slice(-80);
+                localStorage.setItem("gq_seen_push_ids", JSON.stringify(trimmed));
                 showWebGeoPushBanner(list[list.length - 1]);
             }
         })

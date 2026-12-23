@@ -1,5 +1,5 @@
-const SHELL_CACHE = "geoquest-shell-v2";
-const TILE_CACHE = "geoquest-xankendi-tiles-v2";
+const SHELL_CACHE = "geoquest-shell-v3";
+const TILE_CACHE = "geoquest-xankendi-tiles-v3";
 
 const SHELL_ASSETS = [
     "/locations/map/",

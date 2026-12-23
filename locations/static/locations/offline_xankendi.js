@@ -2,10 +2,10 @@
 // GeoQuest — Xankəndi Offline Xəritə (CARTO Voyager Google-tərzi + Tam HUD)
 // ============================================================================
 (function () {
-    const TILE_CACHE_NAME = "geoquest-xankendi-tiles-v2";
+    const TILE_CACHE_NAME = "geoquest-xankendi-tiles-v3";
     const SPOTS_STORAGE_KEY = "geoquest_xankendi_spots_v1";
     const QUEUE_STORAGE_KEY = "geoquest_offline_visits_v1";
-    const PACK_META_KEY = "geoquest_xankendi_pack_meta_v2";
+    const PACK_META_KEY = "geoquest_xankendi_pack_meta_v3";
     const QUESTS_CACHE_KEY = "geoquest_cached_quests_v1";
 
     // Xankəndi şəhəri sərhədləri (mərkəz: 39.8177, 46.7528)
@@ -44,7 +44,7 @@
     let offlineWatchId = null;
 
     function getTileUrl(z, x, y) {
-        return `https://a.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png`;
+        return `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
     }
 
     // ------------------------------------------------------------------------
@@ -336,6 +336,9 @@
         const startY = Math.floor(centerTY - h / (2 * tileSize)) - 1;
         const endY = Math.ceil(centerTY + h / (2 * tileSize)) + 1;
 
+        // Xəritə fonunu Google Maps kimi təmiz, açıq və yumşaq rəng palitrası ilə çək
+        ctx.save();
+        ctx.filter = "saturate(0.48) brightness(1.07) contrast(0.95)";
         for (let tx = startX; tx <= endX; tx++) {
             for (let ty = startY; ty <= endY; ty++) {
                 const px = Math.round(w / 2 + (tx - centerTX) * tileSize);
@@ -355,6 +358,7 @@
                 }
             }
         }
+        ctx.restore();
 
         // Kateqoriya filtrinə uyğun rəngli Google Maps tərzi +Coin həbləri çək
         const curCat = (typeof activeCategory !== "undefined" ? activeCategory : "all");

@@ -430,6 +430,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         requestLocationPermissionIfNeeded()
+        NotificationPollWorker.schedulePeriodic(this)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {

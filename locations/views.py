@@ -2970,12 +2970,11 @@ def service_worker_view(request):
 # -----------------------------
 # Android Tətbiq Versiya Yoxlaması (Avtomatik Yeniləmə Bildirişi)
 # -----------------------------
-LATEST_APK_VERSION_CODE = 19
-LATEST_APK_VERSION_NAME = "1.9.0"
+LATEST_APK_VERSION_CODE = 20
+LATEST_APK_VERSION_NAME = "1.9.1"
 LATEST_APK_CHANGELOG = (
-    "• Tətbiq bağlı olsa belə bölgəsəl və məkan ətrafı bildirişlər (Admin yayını + avtomatik qaydalar)\n"
-    "• Yaxınlıqdakı restoran və kampaniyalara görə dinamik məsafə ({mesafe}) bildirişləri\n"
-    "• Bildirişə klikləyəndə birbaşa həmin məkana fokuslanma"
+    "• Arxa plan xidməti bağlansa belə Android WorkManager ilə hər 15 dəqiqədən bir bölgəsəl bildirişlər gəlir\n"
+    "• Tətbiq tamamilə bağlı olduqda belə Admin bildirişləri və məkana fokuslanma aktivdir"
 )
 
 

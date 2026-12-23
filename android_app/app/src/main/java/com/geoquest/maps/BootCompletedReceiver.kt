@@ -10,6 +10,7 @@ import androidx.core.content.ContextCompat
 class BootCompletedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
+        NotificationPollWorker.schedulePeriodic(context)
         val prefs = context.getSharedPreferences(BackgroundExplorerService.PREFS_NAME, Context.MODE_PRIVATE)
         val enabled = prefs.getBoolean(BackgroundExplorerService.KEY_ENABLED, true)
         val hasFine = ContextCompat.checkSelfPermission(

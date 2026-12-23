@@ -452,22 +452,22 @@
         </div>
     </div>
 
-    <!-- APK Avtomatik Yeniləmə Modalı (Yalnız köhnə APK versiyalarında açılır) -->
+    <!-- Tətbiq Yeniləmə Modalı (Köhnə APK istifadəçiləri üçün) -->
     <div class="modal-overlay" id="appUpdateOverlay" onclick="closeAllModals()"></div>
-    <div class="modal-card" id="appUpdateModal">
+    <div class="modal-card" id="appUpdateModal" style="max-width:380px;">
         <div class="modal-header">
-            <h3>🚀 Yeni versiya mövcuddur</h3>
+            <h3>🚀 Yeni yeniləmə mövcuddur!</h3>
             <button type="button" class="modal-close-x" onclick="closeAllModals()" aria-label="Bağla">
                 <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
             </button>
         </div>
-        <div style="margin-bottom:12px; font-size:13px; color:var(--text-secondary);">
-            Cari versiya: <strong id="update-current-ver" style="color:var(--text-main);">-</strong> →
-            Yeni versiya: <strong id="update-latest-ver" style="color:var(--primary);">-</strong>
+        <div id="app-update-ver-badge" style="display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; background:rgba(212,162,89,0.16); color:var(--primary); font-family:'JetBrains Mono',monospace; font-size:12px; font-weight:600; margin-bottom:10px;">v1.6.0 → v1.7.0</div>
+        <div id="app-update-changelog" style="font-size:13px; line-height:1.55; color:var(--text-secondary); white-space:pre-line; background:#141415; border:1px solid var(--border); border-radius:10px; padding:10px 12px; margin-bottom:10px;"></div>
+        <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:14px;">
+            ℹ️ İlk dəfə quraşdıranda telefon "Naməlum tətbiqləri quraşdır" icazəsi istəyə bilər — icazə verib <strong>Yenilə</strong> basın (hesablarınız silinmir).
         </div>
-        <div id="update-changelog" style="white-space:pre-line; font-size:13px; line-height:1.55; padding:12px; border-radius:10px; background:#141415; border:1px solid var(--border); color:var(--text-main); margin-bottom:16px;"></div>
         <div style="display:flex; gap:8px;">
-            <button type="button" id="update-download-now-btn" class="btn btn-checkin" style="flex:1;">📲 İndi Yenilə</button>
+            <button type="button" id="app-update-now-btn" class="btn btn-primary" style="flex:1; background:var(--primary); color:#141415;">📲 İndi Yenilə</button>
             <button type="button" class="btn btn-subtle" onclick="closeAllModals()">Sonra</button>
         </div>
     </div>

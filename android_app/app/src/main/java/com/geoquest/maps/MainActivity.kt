@@ -156,11 +156,17 @@ class MainActivity : AppCompatActivity() {
         fun getAppVersionName(): String = BuildConfig.VERSION_NAME
 
         @JavascriptInterface
-        fun openExternalUrl(url: String) {
+        fun openExternalDownload(url: String) {
             runOnUiThread {
                 try {
-                    val fullUrl = if (url.startsWith("http")) url else BuildConfig.SERVER_URL.trimEnd('/') + url
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(fullUrl))
+                    val fullUrl = if (url.startsWith("http")) {
+                        url
+                    } else {
+                        BuildConfig.SERVER_URL.trimEnd('/') + url
+                    }
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(fullUrl)).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
                     startActivity(intent)
                 } catch (_: Exception) {}
             }

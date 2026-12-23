@@ -393,51 +393,50 @@ window.initMap = async function () {
 
     setupMapLayersControl();
     setupAppDownloadButton();
-    checkAndroidAppUpdate();
+    checkAppUpdate();
 };
 
-function checkAndroidAppUpdate() {
+function checkAppUpdate() {
+    // Yalnız Android APK daxilində işləyir
     if (typeof window.GeoQuestAndroid === "undefined") return;
-    // Bu sessiyada artıq göstərilibsə təkrar açma
-    if (sessionStorage.getItem("geoquest_update_checked_v1") === "1") return;
-    sessionStorage.setItem("geoquest_update_checked_v1", "1");
+    if (!navigator.onLine) return;
 
     const installedCode = typeof window.GeoQuestAndroid.getAppVersionCode === "function"
         ? Number(window.GeoQuestAndroid.getAppVersionCode())
-        : 9; // v1.1 - v1.6 köhnə APK-lar (getAppVersionCode olmayanlar)
+        : 9; // v1.6 və daha köhnə APK-lar üçün avtomatik köhnə sayılır
     const installedName = typeof window.GeoQuestAndroid.getAppVersionName === "function"
         ? String(window.GeoQuestAndroid.getAppVersionName())
-        : "1.6.0 (köhnə)";
+        : "1.6.0";
 
-    fetch("/locations/app-version/", { cache: "no-store" })
-        .then(res => (res.ok ? res.json() : null))
-        .then(data => {
-            if (!data || !data.latest_version_code) return;
-            if (installedCode >= Number(data.latest_version_code)) return;
+    setTimeout(() => {
+        fetch("/locations/app-version/", { cache: "no-store" })
+            .then(res => (res.ok ? res.json() : null))
+            .then(data => {
+                if (!data || !data.latest_version_code) return;
+                if (installedCode >= Number(data.latest_version_code)) return;
 
-            const curEl = document.getElementById("update-current-ver");
-            const latEl = document.getElementById("update-latest-ver");
-            const logEl = document.getElementById("update-changelog");
-            const dlBtn = document.getElementById("update-download-now-btn");
+                const badge = document.getElementById("app-update-ver-badge");
+                const logEl = document.getElementById("app-update-changelog");
+                const btn = document.getElementById("app-update-now-btn");
 
-            if (curEl) curEl.textContent = `v${installedName}`;
-            if (latEl) latEl.textContent = `v${data.latest_version_name}`;
-            if (logEl) logEl.textContent = data.changelog || "Yeni xüsusiyyətlər və düzəlişlər əlavə olundu.";
-            if (dlBtn) {
-                dlBtn.onclick = () => {
-                    const dlUrl = data.download_url || "/locations/download-apk/";
-                    showTopNotification("📲 Yeni versiya yüklənir... Yükləndikdən sonra açaraq yeniləyin!");
-                    if (typeof window.GeoQuestAndroid.openExternalUrl === "function") {
-                        window.GeoQuestAndroid.openExternalUrl(dlUrl);
-                    } else {
-                        window.location.href = dlUrl;
-                    }
-                    closeAllModals();
-                };
-            }
-            toggleModal("appUpdateModal", "appUpdateOverlay");
-        })
-        .catch(() => {});
+                if (badge) badge.textContent = `v${installedName} → v${data.latest_version_name}`;
+                if (logEl) logEl.textContent = data.changelog || "Yeni funksiyalar və performans təkmilləşdirmələri.";
+                if (btn) {
+                    btn.onclick = () => {
+                        const dlUrl = data.download_url || "/locations/download-apk/";
+                        showTopNotification("📲 Yeni GeoQuest.apk yüklənir...");
+                        if (typeof window.GeoQuestAndroid.openExternalDownload === "function") {
+                            window.GeoQuestAndroid.openExternalDownload(dlUrl);
+                        } else {
+                            window.location.href = dlUrl;
+                        }
+                    };
+                }
+
+                toggleModal("appUpdateModal", "appUpdateOverlay");
+            })
+            .catch(() => {});
+    }, 1500);
 }
 
 function setupAppDownloadButton() {

@@ -14,6 +14,7 @@ Pop-Location
 
 if ($exitCode -eq 0) {
     Copy-Item "$PSScriptRoot\android_app\app\build\outputs\apk\debug\app-debug.apk" "$PSScriptRoot\GeoQuest.apk" -Force
+    Copy-Item "$PSScriptRoot\android_app\app\build\outputs\apk\debug\app-debug.apk" "$PSScriptRoot\locations\static\locations\GeoQuest.apk" -Force
     Write-Host "`nHAZIR! APK yaradildi: $PSScriptRoot\GeoQuest.apk (Server: $ServerUrl)" -ForegroundColor Green
 } else {
     Write-Host "`nAPK derlemesinde xeta bas verdi!" -ForegroundColor Red

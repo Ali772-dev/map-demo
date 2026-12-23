@@ -45,6 +45,7 @@ urlpatterns = [
     path('quests/', views.quests_view, name='quests'),
     path('quests/<int:quest_id>/claim/', views.claim_quest_view, name='claim_quest'),
     path('live-state/', views.live_state_view, name='live_state'),
+    path('download-apk/', views.download_apk_view, name='download_apk'),
 
     # Admin Paneli (Yalnız Superuser üçün tətbiqdaxili idarəetmə)
     path('admin-api/add-spot/', views.admin_add_spot_view, name='admin_add_spot'),

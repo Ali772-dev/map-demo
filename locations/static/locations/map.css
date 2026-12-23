@@ -3113,6 +3113,24 @@ html, body {
     }
 }
 
+.download-apk-pill {
+    background: rgba(212, 162, 89, 0.16) !important;
+    color: var(--primary) !important;
+    border: 1px solid rgba(212, 162, 89, 0.42) !important;
+    font-weight: 600 !important;
+}
+
+.download-apk-pill:hover {
+    background: var(--primary) !important;
+    color: #141415 !important;
+}
+
+.mobile-top-actions .download-apk-btn {
+    background: var(--primary) !important;
+    color: #141415 !important;
+    border-color: transparent !important;
+}
+
 @keyframes coinBump {
     0% { transform: scale(1); }
     40% { transform: scale(1.16); border-color: var(--primary); }

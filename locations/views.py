@@ -2925,3 +2925,25 @@ def live_state_view(request):
         "total_earned": wallet.total_earned,
         "pending_friends": pending_friends,
     })
+
+
+# -----------------------------
+# Android APK Birbaşa Yükləmə (Yalnız Brauzerdən Gələnlər Üçün)
+# -----------------------------
+def download_apk_view(request):
+    from django.http import FileResponse, Http404
+    import os
+    candidates = [
+        os.path.join(settings.BASE_DIR, 'locations', 'static', 'locations', 'GeoQuest.apk'),
+        os.path.join(settings.BASE_DIR, 'GeoQuest.apk'),
+    ]
+    apk_path = next((p for p in candidates if os.path.exists(p)), None)
+    if not apk_path:
+        raise Http404("GeoQuest.apk tapılmadı.")
+    response = FileResponse(
+        open(apk_path, 'rb'),
+        as_attachment=True,
+        filename='GeoQuest.apk',
+        content_type='application/vnd.android.package-archive',
+    )
+    return response

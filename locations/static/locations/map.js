@@ -392,7 +392,39 @@ window.initMap = async function () {
     }
 
     setupMapLayersControl();
+    setupAppDownloadButton();
 };
+
+function setupAppDownloadButton() {
+    // Yalnız brauzerdən daxil olunduqda göstər (Android APK və ya iOS PWA daxilində gizlət)
+    const isInsideAndroidApk = typeof window.GeoQuestAndroid !== "undefined";
+    const isStandalonePwa = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches)
+        || window.navigator.standalone === true;
+
+    if (isInsideAndroidApk || isStandalonePwa) return;
+
+    const desktopBtn = document.getElementById("desktop-download-apk-btn");
+    const mobileBtn = document.getElementById("mobile-download-apk-btn");
+
+    const onDownloadClick = () => {
+        const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+        if (isIOS) {
+            showTopNotification("🍎 iPhone üçün Safari-də aşağıdakı Paylaş (↑) düyməsinə basıb 'Ana Ekrana Əlavə Et' seçin!", "info");
+            return;
+        }
+        showTopNotification("📲 GeoQuest.apk yüklənir... Yükləndikdən sonra açaraq quraşdırın!");
+        window.location.href = "/locations/download-apk/";
+    };
+
+    if (desktopBtn) {
+        desktopBtn.style.display = "inline-flex";
+        desktopBtn.onclick = onDownloadClick;
+    }
+    if (mobileBtn) {
+        mobileBtn.style.display = "inline-flex";
+        mobileBtn.onclick = onDownloadClick;
+    }
+}
 
 function setupMapLayersControl() {
     const layersBtn = document.getElementById("map-layers-btn");

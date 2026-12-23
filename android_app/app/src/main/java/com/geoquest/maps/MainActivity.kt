@@ -2,8 +2,11 @@ package com.geoquest.maps
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -62,8 +65,16 @@ class MainActivity : AppCompatActivity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingGeoOrigin: String? = null
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
+    private var triedOfflineFallback: Boolean = false
     @Volatile
     private var isAppInBackground: Boolean = false
+
+    private fun isNetworkAvailable(): Boolean {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
 
     inner class GeoQuestAndroidBridge {
         @JavascriptInterface
@@ -124,9 +135,15 @@ class MainActivity : AppCompatActivity() {
         errorLayout = findViewById(R.id.errorLayout)
 
         findViewById<Button>(R.id.retryButton).setOnClickListener {
+            triedOfflineFallback = false
             errorLayout.visibility = View.GONE
             webView.visibility = View.VISIBLE
-            webView.reload()
+            webView.settings.cacheMode = if (isNetworkAvailable()) {
+                WebSettings.LOAD_DEFAULT
+            } else {
+                WebSettings.LOAD_CACHE_ELSE_NETWORK
+            }
+            webView.loadUrl(BuildConfig.SERVER_URL.trimEnd('/') + "/locations/map/")
         }
 
         CookieManager.getInstance().setAcceptCookie(true)
@@ -143,6 +160,11 @@ class MainActivity : AppCompatActivity() {
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             useWideViewPort = true
             loadWithOverviewMode = true
+            cacheMode = if (isNetworkAvailable()) {
+                WebSettings.LOAD_DEFAULT
+            } else {
+                WebSettings.LOAD_CACHE_ELSE_NETWORK
+            }
         }
 
         webView.addJavascriptInterface(GeoQuestAndroidBridge(), "GeoQuestAndroid")
@@ -158,6 +180,12 @@ class MainActivity : AppCompatActivity() {
                 error: WebResourceError?
             ) {
                 if (request?.isForMainFrame == true) {
+                    if (!isNetworkAvailable() && !triedOfflineFallback) {
+                        triedOfflineFallback = true
+                        webView.settings.cacheMode = WebSettings.LOAD_CACHE_ONLY
+                        webView.loadUrl(BuildConfig.SERVER_URL.trimEnd('/') + "/locations/map/")
+                        return
+                    }
                     progressBar.visibility = View.GONE
                     webView.visibility = View.GONE
                     errorLayout.visibility = View.VISIBLE
@@ -223,7 +251,12 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        webView.loadUrl(BuildConfig.SERVER_URL)
+        val startUrl = if (isNetworkAvailable()) {
+            BuildConfig.SERVER_URL
+        } else {
+            BuildConfig.SERVER_URL.trimEnd('/') + "/locations/map/"
+        }
+        webView.loadUrl(startUrl)
     }
 
     override fun onResume() {

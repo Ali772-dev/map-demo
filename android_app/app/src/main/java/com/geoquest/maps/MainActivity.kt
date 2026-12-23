@@ -175,7 +175,7 @@ class MainActivity : AppCompatActivity() {
             prefs.edit().putString(BackgroundExplorerService.KEY_SPOTS_JSON, spotsJson).apply()
             val enabled = prefs.getBoolean(BackgroundExplorerService.KEY_ENABLED, true)
             if (enabled) {
-                startBackgroundExplorerIfPermitted()
+                runOnUiThread { startBackgroundExplorerIfPermitted() }
             }
         }
 
@@ -226,10 +226,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startBackgroundExplorerIfPermitted() {
+        val prefs = getSharedPreferences(BackgroundExplorerService.PREFS_NAME, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(BackgroundExplorerService.KEY_ENABLED, true)) return
         val hasFine = ContextCompat.checkSelfPermission(
             this, Manifest.permission.ACCESS_FINE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
-        if (!hasFine) return
+        val hasCoarse = ContextCompat.checkSelfPermission(
+            this, Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!hasFine && !hasCoarse) return
         val intent = Intent(this, BackgroundExplorerService::class.java).apply {
             action = BackgroundExplorerService.ACTION_START
         }
@@ -269,6 +274,9 @@ class MainActivity : AppCompatActivity() {
         pendingGeoCallback?.invoke(pendingGeoOrigin, granted, false)
         pendingGeoOrigin = null
         pendingGeoCallback = null
+        if (granted) {
+            startBackgroundExplorerIfPermitted()
+        }
     }
 
     private val fileChooserLauncher = registerForActivityResult(
@@ -432,6 +440,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         isAppInBackground = false
+        startBackgroundExplorerIfPermitted()
     }
 
     override fun onPause() {

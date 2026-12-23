@@ -2435,6 +2435,20 @@ function loadCoinsFromBackend() {
             if (typeof window.cacheXankendiSpots === "function") {
                 window.cacheXankendiSpots(coins);
             }
+            if (typeof window.GeoQuestAndroid !== "undefined" && window.GeoQuestAndroid.syncSpotsToAndroid) {
+                try {
+                    const slim = coins.map(c => ({
+                        id: c.id,
+                        name: c.name,
+                        lat: c.lat,
+                        lng: c.lng,
+                        radius_meters: c.radius_meters || 50,
+                        amount: c.amount || 15,
+                        visited_today: Boolean(c.visited_today),
+                    }));
+                    window.GeoQuestAndroid.syncSpotsToAndroid(JSON.stringify(slim));
+                } catch (_) {}
+            }
         })
         .catch(err => console.error(err));
 }

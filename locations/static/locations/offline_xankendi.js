@@ -727,6 +727,56 @@
         }
     }
 
+    // ------------------------------------------------------------------------
+    // Android Arxa Plan Avtomatik Kəşf Düyməsi & Gözləyən Ziyarətləri Birləşdir
+    // ------------------------------------------------------------------------
+    function mergeAndroidPendingVisits() {
+        if (typeof window.GeoQuestAndroid === "undefined" || !window.GeoQuestAndroid.consumePendingAndroidVisits) return;
+        try {
+            const raw = window.GeoQuestAndroid.consumePendingAndroidVisits();
+            const arr = raw ? JSON.parse(raw) : [];
+            if (!Array.isArray(arr) || arr.length === 0) return;
+            const queue = getOfflineQueue();
+            arr.forEach((item) => {
+                if (!queue.some((q) => q.spot_id === item.spot_id)) {
+                    queue.push(item);
+                }
+            });
+            saveOfflineQueue(queue);
+        } catch (_) {}
+    }
+
+    function updateBgExplorerBtnUI() {
+        const btn = document.getElementById("bg-explorer-toggle-btn");
+        if (!btn) return;
+        if (typeof window.GeoQuestAndroid === "undefined" || !window.GeoQuestAndroid.isBackgroundExplorerEnabled) {
+            btn.style.display = "none";
+            return;
+        }
+        btn.style.display = "inline-flex";
+        try {
+            const enabled = Boolean(window.GeoQuestAndroid.isBackgroundExplorerEnabled());
+            btn.classList.toggle("active", enabled);
+            btn.textContent = enabled ? "🛰️ Arxa Plan Kəşf: Açıq" : "🛰️ Arxa Plan Kəşf: Bağlı";
+        } catch (_) {}
+    }
+
+    window.toggleAndroidBackgroundExplorer = function () {
+        if (typeof window.GeoQuestAndroid === "undefined" || !window.GeoQuestAndroid.setBackgroundExplorerEnabled) return;
+        try {
+            const cur = Boolean(window.GeoQuestAndroid.isBackgroundExplorerEnabled());
+            const next = !cur;
+            window.GeoQuestAndroid.setBackgroundExplorerEnabled(next);
+            updateBgExplorerBtnUI();
+            notifyUser(
+                next
+                    ? "🛰️ Arxa Plan Avtomatik Kəşf açıldı! Tətbiq bağlı olsa belə məkanlara çatanda coin və bildiriş gələcək."
+                    : "🛰️ Arxa Plan Avtomatik Kəşf dayandırıldı.",
+                "info"
+            );
+        } catch (_) {}
+    };
+
     document.addEventListener("DOMContentLoaded", () => {
         if ("serviceWorker" in navigator) {
             navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
@@ -734,9 +784,12 @@
         preloadUserAvatar();
         bindCanvasEvents();
         bindOfflineNavInterceptors();
+        mergeAndroidPendingVisits();
+        updateBgExplorerBtnUI();
         updateOfflinePackStatusUI();
 
         window.addEventListener("online", () => {
+            mergeAndroidPendingVisits();
             notifyUser("🌐 İnternet bərpa olundu! Offline ziyarətlər yoxlanılır...", "info");
             window.syncOfflineVisits();
         });

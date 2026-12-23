@@ -104,6 +104,74 @@ class MainActivity : AppCompatActivity() {
                 startService(intent)
             } catch (_: Exception) {}
         }
+
+        @JavascriptInterface
+        fun syncSpotsToAndroid(spotsJson: String) {
+            val prefs = getSharedPreferences(BackgroundExplorerService.PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putString(BackgroundExplorerService.KEY_SPOTS_JSON, spotsJson).apply()
+            val enabled = prefs.getBoolean(BackgroundExplorerService.KEY_ENABLED, true)
+            if (enabled) {
+                startBackgroundExplorerIfPermitted()
+            }
+        }
+
+        @JavascriptInterface
+        fun setBackgroundExplorerEnabled(enabled: Boolean): Boolean {
+            val prefs = getSharedPreferences(BackgroundExplorerService.PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putBoolean(BackgroundExplorerService.KEY_ENABLED, enabled).apply()
+            if (enabled) {
+                runOnUiThread { requestBackgroundLocationIfNeeded() }
+                startBackgroundExplorerIfPermitted()
+            } else {
+                val intent = Intent(this@MainActivity, BackgroundExplorerService::class.java).apply {
+                    action = BackgroundExplorerService.ACTION_STOP
+                }
+                try {
+                    startService(intent)
+                } catch (_: Exception) {}
+            }
+            return enabled
+        }
+
+        @JavascriptInterface
+        fun isBackgroundExplorerEnabled(): Boolean {
+            val prefs = getSharedPreferences(BackgroundExplorerService.PREFS_NAME, Context.MODE_PRIVATE)
+            return prefs.getBoolean(BackgroundExplorerService.KEY_ENABLED, true)
+        }
+
+        @JavascriptInterface
+        fun consumePendingAndroidVisits(): String {
+            val prefs = getSharedPreferences(BackgroundExplorerService.PREFS_NAME, Context.MODE_PRIVATE)
+            val raw = prefs.getString(BackgroundExplorerService.KEY_PENDING_VISITS, "[]") ?: "[]"
+            if (raw != "[]") {
+                prefs.edit().putString(BackgroundExplorerService.KEY_PENDING_VISITS, "[]").apply()
+            }
+            return raw
+        }
+    }
+
+    private fun startBackgroundExplorerIfPermitted() {
+        val hasFine = ContextCompat.checkSelfPermission(
+            this, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!hasFine) return
+        val intent = Intent(this, BackgroundExplorerService::class.java).apply {
+            action = BackgroundExplorerService.ACTION_START
+        }
+        try {
+            ContextCompat.startForegroundService(this, intent)
+        } catch (_: Exception) {}
+    }
+
+    private fun requestBackgroundLocationIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val hasBg = ContextCompat.checkSelfPermission(
+                this, Manifest.permission.ACCESS_BACKGROUND_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!hasBg) {
+                locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
+            }
+        }
     }
 
     private val locationPermissionLauncher = registerForActivityResult(

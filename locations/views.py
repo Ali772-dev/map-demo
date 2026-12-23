@@ -2967,12 +2967,12 @@ def service_worker_view(request):
 # -----------------------------
 # Android Tətbiq Versiya Yoxlaması (Avtomatik Yeniləmə Bildirişi)
 # -----------------------------
-LATEST_APK_VERSION_CODE = 10
-LATEST_APK_VERSION_NAME = "1.7.0"
+LATEST_APK_VERSION_CODE = 11
+LATEST_APK_VERSION_NAME = "1.8.0"
 LATEST_APK_CHANGELOG = (
-    "• Avtomatik tətbiq yeniləmə bildirişi\n"
-    "• Arxa plan avtomatik məkan kəşfi və coin bildirişləri\n"
-    "• Xankəndi HD offline xəritə, cüzdan, tapşırıqlar və tam profil dəstəyi"
+    "• Tətbiq tamamilə bağlansa belə (swipe/kill) arxa planda fasiləsiz kəşf və coin bildirişi\n"
+    "• Saxta GPS (Fake GPS) qoruması\n"
+    "• Pil məhdudiyyəti istisnası və telefon yenidən başladıqda avtomatik davam etmə"
 )
 
 

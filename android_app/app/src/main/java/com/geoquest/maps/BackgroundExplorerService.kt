@@ -38,7 +38,7 @@ class BackgroundExplorerService : Service(), LocationListener {
         const val KEY_PENDING_VISITS = "pending_visits_json"
         const val KEY_ENABLED = "bg_explorer_enabled"
 
-        const val CHANNEL_BG = "geoquest_bg_explorer_silent"
+        const val CHANNEL_BG = "geoquest_bg_explorer_v2"
         const val CHANNEL_REWARD = "geoquest_coin_rewards"
         const val NOTIF_ID_BG = 7101
 
@@ -106,10 +106,12 @@ class BackgroundExplorerService : Service(), LocationListener {
             val bgChannel = NotificationChannel(
                 CHANNEL_BG,
                 "Arxa Plan Avtomatik Kəşf",
-                NotificationManager.IMPORTANCE_MIN
+                NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Tətbiq bağlı olduqda yaxınlıqdakı məkanları səssiz izləyir"
+                description = "Tətbiq tamamilə bağlansa belə yaxınlıqdakı məkanları səssiz izləyir"
                 setShowBadge(false)
+                setSound(null, null)
+                enableVibration(false)
             }
             nm.createNotificationChannel(bgChannel)
 
@@ -140,16 +142,26 @@ class BackgroundExplorerService : Service(), LocationListener {
             this, 11, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val spotCount = try {
+            JSONArray(prefs.getString(KEY_SPOTS_JSON, "[]") ?: "[]").length()
+        } catch (_: Exception) { 0 }
+        val statusText = if (spotCount > 0) {
+            "$spotCount məkan izlənilir — yaxınlaşanda coin bildirişi gələcək"
+        } else {
+            "Məkanlara yaxınlaşanda coinlər avtomatik toplanacaq"
+        }
+
         return NotificationCompat.Builder(this, CHANNEL_BG)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("GeoQuest")
-            .setContentText("Arxa plan kəşfi aktivdir")
+            .setContentTitle("GeoQuest Arxa Plan Kəşfi Aktivdir")
+            .setContentText(statusText)
             .setContentIntent(openPending)
             .setOngoing(true)
             .setSilent(true)
             .setShowWhen(false)
-            .setPriority(NotificationCompat.PRIORITY_MIN)
-            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .addAction(0, "Dayandır", stopPending)
             .build()
     }
 
@@ -163,19 +175,53 @@ class BackgroundExplorerService : Service(), LocationListener {
                 ) == PackageManager.PERMISSION_GRANTED
             ) {
                 if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                    // Pil dostu: minimum 15 saniyə və ya 15 metr hərəkət
-                    lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 15000L, 15f, this)
+                    // Həssas və pil dostu: 8 saniyə və ya 5 metr hərəkət
+                    lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 8000L, 5f, this)
                     gpsListening = true
+                    lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)?.let { last ->
+                        if (!isMockLocation(last)) {
+                            ioExecutor.execute { checkNearbySpotsAndReward(last.latitude, last.longitude) }
+                        }
+                    }
                 }
                 if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-                    lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 25000L, 25f, this)
+                    lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 15000L, 10f, this)
                     gpsListening = true
                 }
             }
         } catch (_: Exception) {}
     }
 
+    private fun isMockLocation(location: Location): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                location.isMock
+            } else {
+                @Suppress("DEPRECATION")
+                location.isFromMockProvider
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // İstifadəçi tətbiqi son tətbiqlərdən sürüşdürüb tamamilə bağlasa belə servis aktiv qalsın!
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_ENABLED, true)) {
+            val restartIntent = Intent(applicationContext, BackgroundExplorerService::class.java).apply {
+                action = ACTION_START
+            }
+            try {
+                ContextCompat.startForegroundService(applicationContext, restartIntent)
+            } catch (_: Exception) {}
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onLocationChanged(location: Location) {
+        // Saxta GPS (Fake GPS / Mock Provider) blokla!
+        if (isMockLocation(location)) return
         // Çox zəif / xətalı siqnalları (80m+) görməzdən gəl
         if (location.hasAccuracy() && location.accuracy > 80f) return
         ioExecutor.execute {

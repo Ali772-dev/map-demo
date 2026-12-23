@@ -3544,3 +3544,450 @@ function toggleAdminAllUsers(btn) {
         })
         .catch(() => showTopNotification("İstifadəçilər yüklənmədi.", "error"));
 }
+
+
+// ================================
+// ADMIN BÖLGƏSƏL & AVTOMATİK BİLDİRİŞ MƏRKƏZİ
+// ================================
+let cachedAdminNotifData = { regions: [], spots: [], broadcasts: [], auto_rules: [] };
+
+window.openAdminNotifications = function () {
+    if (typeof isSuperuser === "undefined" || !isSuperuser) return;
+    toggleModal("adminNotifModal", "adminNotifOverlay");
+    loadAdminNotificationsData();
+};
+
+window.switchAdminNotifTab = function (tab) {
+    const bPane = document.getElementById("admin-notif-broadcast-pane");
+    const rPane = document.getElementById("admin-notif-autorules-pane");
+    const bBtn = document.getElementById("admin-tab-broadcast");
+    const rBtn = document.getElementById("admin-tab-autorules");
+    if (!bPane || !rPane) return;
+
+    const isBroadcast = tab === "broadcast";
+    bPane.style.display = isBroadcast ? "block" : "none";
+    rPane.style.display = isBroadcast ? "none" : "block";
+    if (bBtn) bBtn.classList.toggle("active", isBroadcast);
+    if (rBtn) rBtn.classList.toggle("active", !isBroadcast);
+};
+
+window.onAdminNotifTargetChange = function () {
+    const mode = document.getElementById("admin-notif-target-mode")?.value || "region:xankendi";
+    const spotWrap = document.getElementById("admin-notif-spot-wrap");
+    const radiusRow = document.getElementById("admin-notif-radius-row");
+    const radiusInput = document.getElementById("admin-notif-radius-km");
+
+    if (spotWrap) spotWrap.style.display = mode === "spot" ? "block" : "none";
+    if (radiusRow) {
+        const radiusCol = radiusRow.children[0];
+        if (radiusCol) radiusCol.style.visibility = mode === "all" ? "hidden" : "visible";
+    }
+    if (radiusInput) {
+        if (mode === "spot") {
+            radiusInput.value = "1";
+        } else if (mode.startsWith("region:")) {
+            const key = mode.split(":")[1];
+            const found = (cachedAdminNotifData.regions || []).find(r => r.key === key);
+            if (found) radiusInput.value = String(found.radius_km);
+        }
+    }
+};
+
+window.applyAdminNotifTemplate = function (tpl) {
+    const titleEl = document.getElementById("admin-notif-title");
+    const bodyEl = document.getElementById("admin-notif-body");
+    if (!titleEl || !bodyEl) return;
+
+    if (tpl === "weather") {
+        titleEl.value = "☀️ Bu gün gəzmək üçün gözəl hava var!";
+        bodyEl.value = "Şəhərə çıx, yaxınlıqdakı məkanları kəşf et və ekstra coin qazan!";
+    } else if (tpl === "restaurant") {
+        const modeEl = document.getElementById("admin-notif-target-mode");
+        if (modeEl) {
+            modeEl.value = "spot";
+            onAdminNotifTargetChange();
+        }
+        titleEl.value = "🍽️ Yaxınlıqda {mekan} səni gözləyir!";
+        bodyEl.value = "Səndən cəmi {mesafe} məsafədə {mekan} yerləşir — ziyarət et və coin qazan!";
+    } else if (tpl === "event") {
+        titleEl.value = "🎉 Xüsusi Bonus Coin Kampaniyası!";
+        bodyEl.value = "Bu gün bölgəndəki məkanları ziyarət et, əlavə coin və tapşırıq mükafatları qazan!";
+    }
+};
+
+window.insertNotifVar = function (textareaId, token) {
+    const el = document.getElementById(textareaId);
+    if (!el) return;
+    const start = el.selectionStart || el.value.length;
+    const end = el.selectionEnd || el.value.length;
+    el.value = el.value.slice(0, start) + token + el.value.slice(end);
+    el.focus();
+    el.selectionStart = el.selectionEnd = start + token.length;
+};
+
+function loadAdminNotificationsData() {
+    fetch("/locations/admin-api/notifications/")
+        .then(res => res.json())
+        .then(data => {
+            if (data.status !== "ok") return;
+            cachedAdminNotifData = data;
+
+            const spotSelect = document.getElementById("admin-notif-spot-select");
+            const ruleSpotSelect = document.getElementById("admin-rule-spot-select");
+            const spots = data.spots || [];
+            if (spotSelect) {
+                spotSelect.innerHTML = spots.length
+                    ? spots.map(s => `<option value="${s.id}">${escapeHtml(s.name)} (+${s.amount} Coin)</option>`).join("")
+                    : `<option value="">Məkan tapılmadı</option>`;
+            }
+            if (ruleSpotSelect) {
+                const regionOpts = (data.regions || []).map(
+                    r => `<option value="region:${r.key}">📍 Bölgə: ${escapeHtml(r.name)}</option>`
+                ).join("");
+                const spotOpts = spots.map(
+                    s => `<option value="spot:${s.id}">🍽️ Məkan: ${escapeHtml(s.name)} (+${s.amount} Coin)</option>`
+                ).join("");
+                ruleSpotSelect.innerHTML = `<option value="map_center">🎯 Xəritənin Hazırkı Mərkəzi</option>${spotOpts}${regionOpts}`;
+            }
+
+            renderAdminBroadcastsList(data.broadcasts || []);
+            renderAdminAutoRulesList(data.auto_rules || []);
+            onAdminNotifTargetChange();
+        })
+        .catch(() => showTopNotification("Bildiriş məlumatları yüklənmədi.", "error"));
+}
+
+window.onAdminRuleSpotChange = function () {
+    const val = document.getElementById("admin-rule-spot-select")?.value || "";
+    const radEl = document.getElementById("admin-rule-radius-m");
+    if (!radEl) return;
+    if (val.startsWith("region:")) {
+        radEl.value = "5000";
+    } else if (val.startsWith("spot:")) {
+        radEl.value = "300";
+    }
+};
+
+function renderAdminBroadcastsList(list) {
+    const el = document.getElementById("admin-broadcasts-list");
+    if (!el) return;
+    if (!list.length) {
+        el.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:12.5px;">Hələ bildiriş göndərilməyib.</p>`;
+        return;
+    }
+    el.innerHTML = list.map(n => {
+        const targetTxt = n.target_type === "all"
+            ? "🌍 Hamısı"
+            : `📍 ${escapeHtml(n.spot_name || n.region_name || n.target_label)} (${n.radius_km} km)`;
+        return `
+            <div class="admin-notif-item">
+                <div class="admin-notif-item-top">
+                    <div class="admin-notif-item-title">${escapeHtml(n.title)}</div>
+                    <button type="button" class="admin-mini-btn danger" onclick="deleteAdminNotification(${n.id})">Sil</button>
+                </div>
+                <div class="admin-notif-item-body">${escapeHtml(n.body)}</div>
+                <div class="admin-notif-item-meta">
+                    <span class="admin-notif-pill">${targetTxt}</span>
+                    <span>👁️ ${n.delivered_count} · ${escapeHtml(n.created_at)}</span>
+                </div>
+            </div>
+        `;
+    }).join("");
+}
+
+function renderAdminAutoRulesList(list) {
+    const el = document.getElementById("admin-autorules-list");
+    if (!el) return;
+    if (!list.length) {
+        el.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:12.5px;">Hələ avtomatik qayda əlavə olunmayıb.</p>`;
+        return;
+    }
+    el.innerHTML = list.map(r => {
+        const radTxt = r.trigger_radius_meters >= 1000
+            ? `${(r.trigger_radius_meters / 1000).toFixed(1)} km`
+            : `${r.trigger_radius_meters} m`;
+        return `
+            <div class="admin-notif-item">
+                <div class="admin-notif-item-top">
+                    <div class="admin-notif-item-title">${escapeHtml(r.title)}</div>
+                    <div style="display:flex; gap:4px;">
+                        <button type="button" class="admin-mini-btn" onclick="toggleAdminAutoRule(${r.id})">${r.is_active ? "⏸️ Dayandır" : "▶️ Aktiv et"}</button>
+                        <button type="button" class="admin-mini-btn danger" onclick="deleteAdminAutoRule(${r.id})">Sil</button>
+                    </div>
+                </div>
+                <div class="admin-notif-item-body">${escapeHtml(r.body)}</div>
+                <div class="admin-notif-item-meta">
+                    <span class="admin-notif-pill ${r.is_active ? "" : "paused"}">${r.is_active ? "✅ Aktiv" : "⏸️ Passiv"} · ${escapeHtml(r.spot_name || r.name)} (${radTxt})</span>
+                    <span>⏱️ ${r.cooldown_hours} saat</span>
+                </div>
+            </div>
+        `;
+    }).join("");
+}
+
+window.sendAdminNotification = function () {
+    const mode = document.getElementById("admin-notif-target-mode")?.value || "region:xankendi";
+    const title = (document.getElementById("admin-notif-title")?.value || "").trim();
+    const body = (document.getElementById("admin-notif-body")?.value || "").trim();
+    const radius_km = parseFloat(document.getElementById("admin-notif-radius-km")?.value || "15");
+    const expires_hours = parseInt(document.getElementById("admin-notif-expires")?.value || "24", 10);
+
+    if (!title || !body) {
+        showTopNotification("Başlıq və mesajı doldurun.", "error");
+        return;
+    }
+
+    const payload = { title, body, radius_km, expires_hours };
+
+    if (mode === "all") {
+        payload.target_type = "all";
+        payload.region_name = "Hamısı";
+    } else if (mode === "spot") {
+        payload.target_type = "spot";
+        payload.spot_id = parseInt(document.getElementById("admin-notif-spot-select")?.value || "0", 10);
+        if (!payload.spot_id) {
+            showTopNotification("Məkan seçin.", "error");
+            return;
+        }
+    } else if (mode === "map_center") {
+        const c = map ? map.getCenter() : null;
+        if (!c) {
+            showTopNotification("Xəritə mərkəzi tapılmadı.", "error");
+            return;
+        }
+        payload.target_type = "region";
+        payload.region_name = "Xəritə Mərkəzi";
+        payload.lat = c.lat();
+        payload.lng = c.lng();
+    } else if (mode.startsWith("region:")) {
+        const key = mode.split(":")[1];
+        const reg = (cachedAdminNotifData.regions || []).find(r => r.key === key);
+        if (!reg) {
+            showTopNotification("Bölgə tapılmadı.", "error");
+            return;
+        }
+        payload.target_type = "region";
+        payload.region_name = reg.name;
+        payload.lat = reg.lat;
+        payload.lng = reg.lng;
+    }
+
+    fetch("/locations/admin-api/notifications/send/", {
+        method: "POST",
+        headers: {
+            "X-CSRFToken": getCookie("csrftoken"),
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+    })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === "ok") {
+                showTopNotification(data.message);
+                document.getElementById("admin-notif-title").value = "";
+                document.getElementById("admin-notif-body").value = "";
+                loadAdminNotificationsData();
+                pollGeoNotifications();
+            } else {
+                showTopNotification(data.message || "Göndərilmədi!", "error");
+            }
+        })
+        .catch(() => showTopNotification("Xəta baş verdi!", "error"));
+};
+
+window.deleteAdminNotification = function (notifId) {
+    fetch(`/locations/admin-api/notifications/${notifId}/delete/`, {
+        method: "POST",
+        headers: { "X-CSRFToken": getCookie("csrftoken") },
+    })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === "ok") {
+                showTopNotification(data.message, "info");
+                loadAdminNotificationsData();
+            }
+        });
+};
+
+window.createAdminAutoRule = function () {
+    const sel = document.getElementById("admin-rule-spot-select")?.value || "map_center";
+    const title = (document.getElementById("admin-rule-title")?.value || "").trim();
+    const body = (document.getElementById("admin-rule-body")?.value || "").trim();
+    const trigger_radius_meters = parseInt(document.getElementById("admin-rule-radius-m")?.value || "300", 10);
+    const cooldown_hours = parseInt(document.getElementById("admin-rule-cooldown-h")?.value || "24", 10);
+
+    if (!title || !body) {
+        showTopNotification("Başlıq və mesajı doldurun.", "error");
+        return;
+    }
+
+    const payload = { title, body, trigger_radius_meters, cooldown_hours };
+    if (sel.startsWith("spot:")) {
+        payload.spot_id = parseInt(sel.split(":")[1], 10);
+    } else if (sel.startsWith("region:")) {
+        const key = sel.split(":")[1];
+        const reg = (cachedAdminNotifData.regions || []).find(r => r.key === key);
+        if (reg) {
+            payload.name = reg.name;
+            payload.lat = reg.lat;
+            payload.lng = reg.lng;
+        }
+    } else {
+        const c = map ? map.getCenter() : null;
+        if (!c) {
+            showTopNotification("Xəritə mərkəzi tapılmadı.", "error");
+            return;
+        }
+        payload.name = title;
+        payload.lat = c.lat();
+        payload.lng = c.lng();
+    }
+
+    fetch("/locations/admin-api/auto-rules/create/", {
+        method: "POST",
+        headers: {
+            "X-CSRFToken": getCookie("csrftoken"),
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+    })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === "ok") {
+                showTopNotification(data.message);
+                document.getElementById("admin-rule-title").value = "";
+                document.getElementById("admin-rule-body").value = "";
+                loadAdminNotificationsData();
+                pollGeoNotifications();
+            } else {
+                showTopNotification(data.message || "Yaradılmadı!", "error");
+            }
+        })
+        .catch(() => showTopNotification("Xəta baş verdi!", "error"));
+};
+
+window.toggleAdminAutoRule = function (ruleId) {
+    fetch(`/locations/admin-api/auto-rules/${ruleId}/toggle/`, {
+        method: "POST",
+        headers: { "X-CSRFToken": getCookie("csrftoken") },
+    })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === "ok") {
+                showTopNotification(data.message, "info");
+                loadAdminNotificationsData();
+                pollGeoNotifications();
+            }
+        });
+};
+
+window.deleteAdminAutoRule = function (ruleId) {
+    fetch(`/locations/admin-api/auto-rules/${ruleId}/delete/`, {
+        method: "POST",
+        headers: { "X-CSRFToken": getCookie("csrftoken") },
+    })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === "ok") {
+                showTopNotification(data.message, "info");
+                loadAdminNotificationsData();
+                pollGeoNotifications();
+            }
+        });
+};
+
+// ================================
+// İSTİFADƏÇİ BÖLGƏSƏL BİLDİRİŞ POLL + XƏRİTƏYƏ FOKUS
+// ================================
+let geoPushHideTimer = null;
+
+window.dismissGeoPushBanner = function () {
+    const el = document.getElementById("geo-push-banner");
+    if (el) el.style.display = "none";
+    if (geoPushHideTimer) {
+        clearTimeout(geoPushHideTimer);
+        geoPushHideTimer = null;
+    }
+};
+
+window.focusMapFromNotification = function (lat, lng, spotId) {
+    dismissGeoPushBanner();
+    closeAllModals();
+    if (spotId && Array.isArray(coins)) {
+        const found = coins.find(c => c.id === Number(spotId));
+        if (found && map) {
+            map.panTo({ lat: found.lat, lng: found.lng });
+            map.setZoom(16);
+            openSpotSidebar(found);
+            return;
+        }
+    }
+    if (typeof lat === "number" && typeof lng === "number" && !isNaN(lat) && !isNaN(lng) && map) {
+        map.panTo({ lat, lng });
+        map.setZoom(15);
+    }
+};
+
+function showWebGeoPushBanner(notif) {
+    const banner = document.getElementById("geo-push-banner");
+    const titleEl = document.getElementById("geo-push-title");
+    const bodyEl = document.getElementById("geo-push-body");
+    const focusBtn = document.getElementById("geo-push-focus-btn");
+    if (!banner || !titleEl || !bodyEl) return;
+
+    titleEl.textContent = notif.title || "GeoQuest Bildiriş";
+    bodyEl.textContent = notif.body || "";
+
+    if (focusBtn) {
+        if (notif.focus_lat != null && notif.focus_lng != null) {
+            focusBtn.style.display = "inline-flex";
+            focusBtn.onclick = () => focusMapFromNotification(
+                Number(notif.focus_lat),
+                Number(notif.focus_lng),
+                notif.spot_id
+            );
+        } else {
+            focusBtn.style.display = "none";
+        }
+    }
+
+    banner.style.display = "flex";
+    if (geoPushHideTimer) clearTimeout(geoPushHideTimer);
+    geoPushHideTimer = setTimeout(() => {
+        banner.style.display = "none";
+    }, 12000);
+}
+
+function pollGeoNotifications() {
+    if (!navigator.onLine) return;
+    const pos = typeof userMarker !== "undefined" && userMarker ? getMarkerLatLng(userMarker) : null;
+    const lastId = parseInt(localStorage.getItem("gq_last_push_id") || "0", 10) || 0;
+    const params = new URLSearchParams();
+    params.set("after_id", String(lastId));
+    if (pos) {
+        params.set("lat", pos.lat.toFixed(6));
+        params.set("lng", pos.lng.toFixed(6));
+    }
+
+    fetch(`/locations/notifications/poll/?${params.toString()}`)
+        .then(res => res.ok ? res.json() : null)
+        .then(data => {
+            if (!data) return;
+            if (Array.isArray(data.auto_rules) && window.GeoQuestAndroid && typeof window.GeoQuestAndroid.syncAutoRulesToAndroid === "function") {
+                try {
+                    window.GeoQuestAndroid.syncAutoRulesToAndroid(JSON.stringify(data.auto_rules));
+                } catch (_) {}
+            }
+            if (data.latest_id && data.latest_id > lastId) {
+                localStorage.setItem("gq_last_push_id", String(data.latest_id));
+            }
+            const list = data.notifications || [];
+            if (list.length > 0) {
+                showWebGeoPushBanner(list[list.length - 1]);
+            }
+        })
+        .catch(() => {});
+}
+
+setTimeout(pollGeoNotifications, 3500);
+setInterval(pollGeoNotifications, 45000);

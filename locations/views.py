@@ -34,6 +34,9 @@ from .models import (
     PasswordResetCode,
     RecoveryCode,
     LoginAttempt,
+    PushNotification,
+    NotificationDelivery,
+    AutoGeoRule,
 )
 
 COORD_TOLERANCE = 1e-5
@@ -2967,11 +2970,12 @@ def service_worker_view(request):
 # -----------------------------
 # Android Tətbiq Versiya Yoxlaması (Avtomatik Yeniləmə Bildirişi)
 # -----------------------------
-LATEST_APK_VERSION_CODE = 18
-LATEST_APK_VERSION_NAME = "1.8.7"
+LATEST_APK_VERSION_CODE = 19
+LATEST_APK_VERSION_NAME = "1.9.0"
 LATEST_APK_CHANGELOG = (
-    "• 'Devrə xarici burax' basıldıqdan sonra tətbiqi yenidən açanda arxa plan xidməti avtomatik aktiv olur\n"
-    "• 👁️ Böyük Qardaş bildirişi düzəldildi"
+    "• Tətbiq bağlı olsa belə bölgəsəl və məkan ətrafı bildirişlər (Admin yayını + avtomatik qaydalar)\n"
+    "• Yaxınlıqdakı restoran və kampaniyalara görə dinamik məsafə ({mesafe}) bildirişləri\n"
+    "• Bildirişə klikləyəndə birbaşa həmin məkana fokuslanma"
 )
 
 
@@ -2983,3 +2987,367 @@ def app_version_view(request):
         "download_url": "/locations/download-apk/",
         "force_update": False,
     })
+
+
+# -----------------------------
+# Bölgəsəl & Avtomatik Bildiriş Sistemi (Admin + Arxa Plan Poll)
+# -----------------------------
+PRESET_REGIONS = [
+    {"key": "xankendi", "name": "Xankəndi", "lat": 39.8155, "lng": 46.7519, "radius_km": 15},
+    {"key": "baki", "name": "Bakı", "lat": 40.4093, "lng": 49.8671, "radius_km": 25},
+    {"key": "susa", "name": "Şuşa", "lat": 39.7601, "lng": 46.7499, "radius_km": 10},
+    {"key": "gence", "name": "Gəncə", "lat": 40.6828, "lng": 46.3606, "radius_km": 15},
+    {"key": "seki", "name": "Şəki", "lat": 41.1919, "lng": 47.1706, "radius_km": 12},
+    {"key": "qebele", "name": "Qəbələ", "lat": 40.9814, "lng": 47.8458, "radius_km": 15},
+    {"key": "lenkeran", "name": "Lənkəran", "lat": 38.7543, "lng": 48.8506, "radius_km": 15},
+]
+
+
+def _format_distance_az(meters):
+    if meters is None:
+        return "yaxın"
+    if meters < 1000:
+        return f"{int(round(meters))} m"
+    return f"{meters / 1000.0:.1f} km"
+
+
+def _render_notif_template(text, dist_meters=None, spot_name=""):
+    out = str(text or "")
+    out = out.replace("{mesafe}", _format_distance_az(dist_meters))
+    out = out.replace("{distance}", _format_distance_az(dist_meters))
+    if spot_name:
+        out = out.replace("{mekan}", spot_name).replace("{spot}", spot_name)
+    return out
+
+
+def notifications_poll_view(request):
+    """Android arxa plan servisi və Web tərəfindən bölgəyə uyğun bildirişləri və avtomatik qaydaları çəkir."""
+    now = timezone.now()
+    lat = request.GET.get("lat")
+    lng = request.GET.get("lng")
+    after_id = request.GET.get("after_id", "0")
+
+    user_lat = None
+    user_lng = None
+    try:
+        if lat is not None and lng is not None and lat != "" and lng != "":
+            user_lat = float(lat)
+            user_lng = float(lng)
+    except (ValueError, TypeError):
+        user_lat = None
+        user_lng = None
+
+    try:
+        after_id_int = max(0, int(after_id))
+    except (ValueError, TypeError):
+        after_id_int = 0
+
+    # İstifadəçinin son canlı mövqeyini də yeniləyək (əgər giriş edibsə)
+    if request.user.is_authenticated and user_lat is not None and user_lng is not None:
+        Profile.objects.filter(user=request.user).update(latitude=user_lat, longitude=user_lng)
+
+    qs = PushNotification.objects.filter(is_active=True).filter(
+        Q(expires_at__isnull=True) | Q(expires_at__gt=now)
+    )
+    if after_id_int > 0:
+        qs = qs.filter(id__gt=after_id_int)
+
+    delivered_ids = set()
+    if request.user.is_authenticated:
+        delivered_ids = set(
+            NotificationDelivery.objects.filter(user=request.user).values_list("notification_id", flat=True)
+        )
+
+    matched_notifications = []
+    max_id = after_id_int
+    for n in qs.select_related("target_spot").order_by("id")[:25]:
+        if n.id > max_id:
+            max_id = n.id
+        if n.id in delivered_ids:
+            continue
+
+        dist_m = None
+        spot_name = n.target_spot.name if n.target_spot else (n.region_name or "")
+        focus_lat = n.target_lat
+        focus_lng = n.target_lng
+
+        if n.target_type == "all":
+            if user_lat is not None and user_lng is not None and focus_lat is not None and focus_lng is not None:
+                dist_m = _haversine_meters(user_lat, user_lng, focus_lat, focus_lng)
+        else:
+            # Bölgə və ya məkan hədəfli bildiriş — yalnız radius daxilindəki istifadəçiyə gedir!
+            if user_lat is None or user_lng is None or focus_lat is None or focus_lng is None:
+                continue
+            dist_m = _haversine_meters(user_lat, user_lng, focus_lat, focus_lng)
+            if dist_m > float(n.radius_km or 15.0) * 1000.0:
+                continue
+
+        rendered_title = _render_notif_template(n.title, dist_m, spot_name)
+        rendered_body = _render_notif_template(n.body, dist_m, spot_name)
+
+        matched_notifications.append({
+            "id": n.id,
+            "title": rendered_title,
+            "body": rendered_body,
+            "target_type": n.target_type,
+            "region_name": n.region_name,
+            "spot_id": n.target_spot_id,
+            "focus_lat": focus_lat,
+            "focus_lng": focus_lng,
+            "distance_m": int(round(dist_m)) if dist_m is not None else None,
+            "created_at": timezone.localtime(n.created_at).strftime("%d.%m %H:%M"),
+        })
+
+        if request.user.is_authenticated:
+            _, created = NotificationDelivery.objects.get_or_create(user=request.user, notification=n)
+            if created:
+                PushNotification.objects.filter(id=n.id).update(delivered_count=n.delivered_count + 1)
+
+    auto_rules = []
+    for r in AutoGeoRule.objects.filter(is_active=True).select_related("spot").order_by("-created_at")[:60]:
+        auto_rules.append({
+            "id": r.id,
+            "name": r.name,
+            "title": r.title,
+            "body": r.body,
+            "spot_id": r.spot_id,
+            "spot_name": r.spot.name if r.spot else r.name,
+            "lat": float(r.latitude),
+            "lng": float(r.longitude),
+            "radius_meters": int(r.trigger_radius_meters),
+            "cooldown_hours": int(r.cooldown_hours),
+        })
+
+    return JsonResponse({
+        "latest_id": max_id,
+        "notifications": matched_notifications,
+        "auto_rules": auto_rules,
+    })
+
+
+@login_required
+def admin_notifications_list_view(request):
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+
+    broadcasts = []
+    for n in PushNotification.objects.select_related("target_spot").order_by("-created_at")[:30]:
+        broadcasts.append({
+            "id": n.id,
+            "title": n.title,
+            "body": n.body,
+            "target_type": n.target_type,
+            "target_label": n.get_target_type_display(),
+            "region_name": n.region_name,
+            "spot_name": n.target_spot.name if n.target_spot else "",
+            "radius_km": n.radius_km,
+            "delivered_count": n.delivered_count,
+            "is_active": n.is_active,
+            "created_at": timezone.localtime(n.created_at).strftime("%d.%m.%Y %H:%M"),
+            "expires_at": timezone.localtime(n.expires_at).strftime("%d.%m %H:%M") if n.expires_at else "Limitsiz",
+        })
+
+    rules = []
+    for r in AutoGeoRule.objects.select_related("spot").order_by("-created_at")[:50]:
+        rules.append({
+            "id": r.id,
+            "name": r.name,
+            "title": r.title,
+            "body": r.body,
+            "spot_id": r.spot_id,
+            "spot_name": r.spot.name if r.spot else "",
+            "lat": float(r.latitude),
+            "lng": float(r.longitude),
+            "trigger_radius_meters": r.trigger_radius_meters,
+            "cooldown_hours": r.cooldown_hours,
+            "is_active": r.is_active,
+        })
+
+    spots = [
+        {"id": c.id, "name": c.name, "lat": float(c.latitude), "lng": float(c.longitude), "amount": c.amount}
+        for c in Coin.objects.order_by("name")[:200]
+    ]
+
+    return JsonResponse({
+        "status": "ok",
+        "broadcasts": broadcasts,
+        "auto_rules": rules,
+        "spots": spots,
+        "regions": PRESET_REGIONS,
+    })
+
+
+@login_required
+def admin_send_notification_view(request):
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+    except (ValueError, json.JSONDecodeError):
+        return JsonResponse({"status": "error", "message": "Yanlış məlumat."}, status=400)
+
+    title = str(payload.get("title", "")).strip()[:120]
+    body = str(payload.get("body", "")).strip()
+    target_type = str(payload.get("target_type", "region")).strip()
+    region_name = str(payload.get("region_name", "")).strip()[:80]
+    spot_id = payload.get("spot_id")
+    expires_hours = int(payload.get("expires_hours", 24) or 24)
+    expires_hours = max(1, min(720, expires_hours))
+
+    if not title or not body:
+        return JsonResponse({"status": "error", "message": "Başlıq və mesaj boş ola bilməz."}, status=400)
+
+    if target_type not in ("all", "region", "spot"):
+        target_type = "region"
+
+    target_spot = None
+    target_lat = None
+    target_lng = None
+    radius_km = 15.0
+
+    try:
+        radius_km = max(0.05, min(500.0, float(payload.get("radius_km", 15.0))))
+    except (ValueError, TypeError):
+        radius_km = 15.0
+
+    if target_type == "spot":
+        if not spot_id:
+            return JsonResponse({"status": "error", "message": "Məkan seçin."}, status=400)
+        target_spot = get_object_or_404(Coin, id=int(spot_id))
+        target_lat = float(target_spot.latitude)
+        target_lng = float(target_spot.longitude)
+        if not region_name:
+            region_name = target_spot.name
+    elif target_type == "region":
+        try:
+            target_lat = float(payload.get("lat"))
+            target_lng = float(payload.get("lng"))
+        except (ValueError, TypeError):
+            return JsonResponse({"status": "error", "message": "Bölgə koordinatları tələb olunur."}, status=400)
+        if not region_name:
+            region_name = "Seçilmiş bölgə"
+
+    notif = PushNotification.objects.create(
+        title=title,
+        body=body,
+        target_type=target_type,
+        region_name=region_name,
+        target_spot=target_spot,
+        target_lat=target_lat,
+        target_lng=target_lng,
+        radius_km=radius_km,
+        is_active=True,
+        expires_at=timezone.now() + timedelta(hours=expires_hours),
+        created_by=request.user,
+    )
+    return JsonResponse({
+        "status": "ok",
+        "id": notif.id,
+        "message": f"📢 Bildiriş yayımlandı ({notif.region_name or 'Bütün istifadəçilər'})!",
+    })
+
+
+@login_required
+def admin_delete_notification_view(request, notif_id):
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+    notif = get_object_or_404(PushNotification, id=notif_id)
+    notif.delete()
+    return JsonResponse({"status": "ok", "message": "🗑️ Bildiriş silindi."})
+
+
+@login_required
+def admin_create_auto_rule_view(request):
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+    except (ValueError, json.JSONDecodeError):
+        return JsonResponse({"status": "error", "message": "Yanlış məlumat."}, status=400)
+
+    name = str(payload.get("name", "")).strip()[:120]
+    title = str(payload.get("title", "")).strip()[:120]
+    body = str(payload.get("body", "")).strip()
+    spot_id = payload.get("spot_id")
+
+    if not title or not body:
+        return JsonResponse({"status": "error", "message": "Başlıq və mesaj boş ola bilməz."}, status=400)
+
+    spot = None
+    if spot_id:
+        spot = get_object_or_404(Coin, id=int(spot_id))
+        lat = float(spot.latitude)
+        lng = float(spot.longitude)
+        if not name:
+            name = spot.name
+    else:
+        try:
+            lat = float(payload.get("lat"))
+            lng = float(payload.get("lng"))
+        except (ValueError, TypeError):
+            return JsonResponse({"status": "error", "message": "Məkan və ya koordinat seçin."}, status=400)
+        if not name:
+            name = title
+
+    try:
+        radius_m = max(30, min(50000, int(payload.get("trigger_radius_meters", 300))))
+    except (ValueError, TypeError):
+        radius_m = 300
+
+    try:
+        cooldown_h = max(1, min(720, int(payload.get("cooldown_hours", 24))))
+    except (ValueError, TypeError):
+        cooldown_h = 24
+
+    rule = AutoGeoRule.objects.create(
+        name=name,
+        title=title,
+        body=body,
+        spot=spot,
+        latitude=lat,
+        longitude=lng,
+        trigger_radius_meters=radius_m,
+        cooldown_hours=cooldown_h,
+        is_active=True,
+        created_by=request.user,
+    )
+    return JsonResponse({
+        "status": "ok",
+        "id": rule.id,
+        "message": f"⚙️ '{rule.name}' avtomatik bildiriş qaydası yaradıldı!",
+    })
+
+
+@login_required
+def admin_toggle_auto_rule_view(request, rule_id):
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+    rule = get_object_or_404(AutoGeoRule, id=rule_id)
+    rule.is_active = not rule.is_active
+    rule.save(update_fields=["is_active"])
+    return JsonResponse({
+        "status": "ok",
+        "is_active": rule.is_active,
+        "message": f"{'✅ Aktiv edildi' if rule.is_active else '⏸️ Dayandırıldı'}: {rule.name}",
+    })
+
+
+@login_required
+def admin_delete_auto_rule_view(request, rule_id):
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+    rule = get_object_or_404(AutoGeoRule, id=rule_id)
+    rule.delete()
+    return JsonResponse({"status": "ok", "message": "🗑️ Avtomatik qayda silindi."})

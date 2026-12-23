@@ -349,3 +349,69 @@ class LoginAttempt(models.Model):
 
     def __str__(self):
         return f"{self.username} ({self.ip_address}) - {self.failed_count} xəta"
+
+
+# -----------------------------
+# Admin Bölgəsəl & Avtomatik Bildiriş Modelləri
+# -----------------------------
+class PushNotification(models.Model):
+    TARGET_CHOICES = [
+        ('all', 'Bütün İstifadəçilər'),
+        ('region', 'Şəhər / Bölgə'),
+        ('spot', 'Seçilmiş Məkan Ətrafı'),
+    ]
+
+    title = models.CharField(max_length=120, verbose_name="Başlıq")
+    body = models.TextField(verbose_name="Mesaj")
+    target_type = models.CharField(max_length=20, choices=TARGET_CHOICES, default='region', verbose_name="Hədəf Növü")
+    region_name = models.CharField(max_length=80, blank=True, verbose_name="Bölgə Adı")
+    target_spot = models.ForeignKey(Coin, null=True, blank=True, on_delete=models.SET_NULL, related_name='push_notifications', verbose_name="Hədəf Məkan")
+    target_lat = models.FloatField(null=True, blank=True, verbose_name="Enlik (Lat)")
+    target_lng = models.FloatField(null=True, blank=True, verbose_name="Uzunluq (Lng)")
+    radius_km = models.FloatField(default=15.0, verbose_name="Radius (km)")
+    is_active = models.BooleanField(default=True, verbose_name="Aktiv")
+    expires_at = models.DateTimeField(null=True, blank=True, verbose_name="Bitmə Vaxtı")
+    delivered_count = models.PositiveIntegerField(default=0, verbose_name="Çatdırılma Sayı")
+    created_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='sent_push_notifications')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = "Admin Bildirişi"
+        verbose_name_plural = "Admin Bildirişləri"
+
+    def __str__(self):
+        return f"[{self.get_target_type_display()}] {self.title}"
+
+
+class NotificationDelivery(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='notification_deliveries')
+    notification = models.ForeignKey(PushNotification, on_delete=models.CASCADE, related_name='deliveries')
+    delivered_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('user', 'notification')
+        verbose_name = "Bildiriş Çatdırılması"
+        verbose_name_plural = "Bildiriş Çatdırılmaları"
+
+
+class AutoGeoRule(models.Model):
+    name = models.CharField(max_length=120, verbose_name="Qayda Adı")
+    title = models.CharField(max_length=120, verbose_name="Bildiriş Başlığı")
+    body = models.TextField(verbose_name="Bildiriş Mesajı")
+    spot = models.ForeignKey(Coin, null=True, blank=True, on_delete=models.SET_NULL, related_name='auto_geo_rules', verbose_name="Bağlı Məkan")
+    latitude = models.FloatField(verbose_name="Enlik (Lat)")
+    longitude = models.FloatField(verbose_name="Uzunluq (Lng)")
+    trigger_radius_meters = models.PositiveIntegerField(default=300, verbose_name="Tetikləmə Radiusu (metr)")
+    cooldown_hours = models.PositiveIntegerField(default=24, verbose_name="Təkrar Gözləmə (saat)")
+    is_active = models.BooleanField(default=True, verbose_name="Aktiv")
+    created_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='created_geo_rules')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = "Avtomatik Bölgə Qaydası"
+        verbose_name_plural = "Avtomatik Bölgə Qaydaları"
+
+    def __str__(self):
+        return f"{self.name} ({self.trigger_radius_meters}m)"

@@ -26,6 +26,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
@@ -33,19 +35,32 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
 
 class BackgroundExplorerService : Service(), LocationListener {
 
     companion object {
         const val PREFS_NAME = "geoquest_bg_explorer"
         const val KEY_SPOTS_JSON = "spots_json"
+        const val KEY_AUTO_RULES_JSON = "auto_rules_json"
+        const val KEY_AUTO_RULE_COOLDOWNS = "auto_rule_cooldowns_json"
+        const val KEY_LAST_PUSH_ID = "last_push_id"
+        const val KEY_SEEN_PUSH_IDS = "seen_push_ids"
+        const val KEY_LAST_LAT = "last_known_lat"
+        const val KEY_LAST_LNG = "last_known_lng"
         const val KEY_VISITED_TODAY = "visited_today_keys"
         const val KEY_PENDING_VISITS = "pending_visits_json"
         const val KEY_ENABLED = "bg_explorer_enabled_v3"
 
         const val CHANNEL_BG = "geoquest_bg_explorer_v4"
         const val CHANNEL_REWARD = "geoquest_coin_rewards"
+        const val CHANNEL_ADMIN_PUSH = "geoquest_admin_push_v1"
         const val NOTIF_ID_BG = 7101
+
+        const val EXTRA_FOCUS_LAT = "extra_focus_lat"
+        const val EXTRA_FOCUS_LNG = "extra_focus_lng"
+        const val EXTRA_FOCUS_SPOT_ID = "extra_focus_spot_id"
 
         const val ACTION_START = "com.geoquest.maps.BG_EXPLORER_START"
         const val ACTION_STOP = "com.geoquest.maps.BG_EXPLORER_STOP"
@@ -58,6 +73,7 @@ class BackgroundExplorerService : Service(), LocationListener {
     private var wakeLock: PowerManager.WakeLock? = null
     private var gpsListening = false
     private val ioExecutor = Executors.newSingleThreadExecutor()
+    private var pushScheduler: ScheduledExecutorService? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -96,6 +112,7 @@ class BackgroundExplorerService : Service(), LocationListener {
             isRunning = true
             acquireWakeLock()
             startLowPowerLocationUpdates()
+            startPushPollingLoop()
             if (!wasRunning) {
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     android.widget.Toast.makeText(
@@ -148,6 +165,16 @@ class BackgroundExplorerService : Service(), LocationListener {
                 enableVibration(true)
             }
             nm.createNotificationChannel(rewardChannel)
+
+            val adminPushChannel = NotificationChannel(
+                CHANNEL_ADMIN_PUSH,
+                "Bölgəsəl Təkliflər və Bildirişlər",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Bölgənizə və yaxınlıqdakı məkanlara uyğun bildirişlər"
+                enableVibration(true)
+            }
+            nm.createNotificationChannel(adminPushChannel)
         }
     }
 
@@ -218,7 +245,11 @@ class BackgroundExplorerService : Service(), LocationListener {
                     gpsListening = true
                     lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)?.let { last ->
                         if (!isMockLocation(last)) {
-                            ioExecutor.execute { checkNearbySpotsAndReward(last.latitude, last.longitude) }
+                            saveLastCoords(last.latitude, last.longitude)
+                            ioExecutor.execute {
+                                checkNearbySpotsAndReward(last.latitude, last.longitude)
+                                checkAutoGeoRules(last.latitude, last.longitude)
+                            }
                         }
                     }
                 }
@@ -254,10 +285,203 @@ class BackgroundExplorerService : Service(), LocationListener {
         if (isMockLocation(location)) return
         // Çox zəif / xətalı siqnalları (80m+) görməzdən gəl
         if (location.hasAccuracy() && location.accuracy > 80f) return
+        saveLastCoords(location.latitude, location.longitude)
         ioExecutor.execute {
             checkNearbySpotsAndReward(location.latitude, location.longitude)
+            checkAutoGeoRules(location.latitude, location.longitude)
             flushPendingVisitsDirect()
         }
+    }
+
+    private fun saveLastCoords(lat: Double, lng: Double) {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString(KEY_LAST_LAT, lat.toString())
+            .putString(KEY_LAST_LNG, lng.toString())
+            .apply()
+    }
+
+    private fun startPushPollingLoop() {
+        if (pushScheduler != null && !pushScheduler!!.isShutdown) return
+        val scheduler = Executors.newSingleThreadScheduledExecutor()
+        pushScheduler = scheduler
+        scheduler.scheduleWithFixedDelay({
+            try {
+                pollServerNotifications()
+            } catch (_: Exception) {}
+        }, 5, 45, TimeUnit.SECONDS)
+    }
+
+    private fun formatDistanceAz(meters: Float): String {
+        return if (meters < 1000f) {
+            "${meters.toInt()} m"
+        } else {
+            String.format(Locale.US, "%.1f km", meters / 1000f)
+        }
+    }
+
+    private fun pollServerNotifications() {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val lastLat = prefs.getString(KEY_LAST_LAT, null)?.toDoubleOrNull()
+        val lastLng = prefs.getString(KEY_LAST_LNG, null)?.toDoubleOrNull()
+        val afterId = prefs.getInt(KEY_LAST_PUSH_ID, 0)
+
+        val baseUrl = BuildConfig.SERVER_URL.trimEnd('/')
+        val sb = StringBuilder("$baseUrl/locations/notifications/poll/?after_id=$afterId")
+        if (lastLat != null && lastLng != null) {
+            sb.append("&lat=").append(String.format(Locale.US, "%.6f", lastLat))
+            sb.append("&lng=").append(String.format(Locale.US, "%.6f", lastLng))
+        }
+
+        val url = URL(sb.toString())
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 8000
+            readTimeout = 8000
+            val cookies = CookieManager.getInstance().getCookie(baseUrl)
+            if (!cookies.isNullOrBlank()) {
+                setRequestProperty("Cookie", cookies)
+            }
+        }
+
+        try {
+            if (conn.responseCode !in 200..299) return
+            val body = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+            val json = JSONObject(body)
+
+            // Avtomatik qaydaları yaddaşa yaz (offline da işləsin!)
+            val rulesArr = json.optJSONArray("auto_rules")
+            if (rulesArr != null) {
+                prefs.edit().putString(KEY_AUTO_RULES_JSON, rulesArr.toString()).apply()
+            }
+
+            val latestId = json.optInt("latest_id", afterId)
+            val seenSet = prefs.getStringSet(KEY_SEEN_PUSH_IDS, emptySet())?.toMutableSet() ?: mutableSetOf()
+            val notifs = json.optJSONArray("notifications")
+            if (notifs != null) {
+                for (i in 0 until notifs.length()) {
+                    val item = notifs.getJSONObject(i)
+                    val nid = item.optInt("id", -1)
+                    if (nid <= 0 || seenSet.contains(nid.toString())) continue
+                    seenSet.add(nid.toString())
+
+                    val title = item.optString("title", "GeoQuest Bildiriş")
+                    val text = item.optString("body", "")
+                    val focusLat = if (item.isNull("focus_lat")) Double.NaN else item.optDouble("focus_lat", Double.NaN)
+                    val focusLng = if (item.isNull("focus_lng")) Double.NaN else item.optDouble("focus_lng", Double.NaN)
+                    val spotId = item.optInt("spot_id", -1)
+
+                    showAdminOrGeoNotification(9000 + nid, title, text, focusLat, focusLng, spotId)
+                }
+            }
+
+            // Son 80 ID-ni saxla
+            val trimmedSeen = if (seenSet.size > 80) seenSet.toList().takeLast(80).toSet() else seenSet
+            prefs.edit()
+                .putInt(KEY_LAST_PUSH_ID, maxOf(afterId, latestId))
+                .putStringSet(KEY_SEEN_PUSH_IDS, trimmedSeen)
+                .apply()
+
+            if (lastLat != null && lastLng != null) {
+                checkAutoGeoRules(lastLat, lastLng)
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun checkAutoGeoRules(userLat: Double, userLng: Double) {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val rawRules = prefs.getString(KEY_AUTO_RULES_JSON, null) ?: return
+        val cooldownJson = try {
+            JSONObject(prefs.getString(KEY_AUTO_RULE_COOLDOWNS, "{}") ?: "{}")
+        } catch (_: Exception) {
+            JSONObject()
+        }
+
+        try {
+            val arr = JSONArray(rawRules)
+            val distResult = FloatArray(1)
+            val nowMs = System.currentTimeMillis()
+            var cooldownChanged = false
+
+            for (i in 0 until arr.length()) {
+                val r = arr.getJSONObject(i)
+                val ruleId = r.optInt("id", -1)
+                if (ruleId <= 0) continue
+
+                val rLat = r.optDouble("lat", Double.NaN)
+                val rLng = r.optDouble("lng", Double.NaN)
+                if (rLat.isNaN() || rLng.isNaN()) continue
+
+                val radiusM = r.optDouble("radius_meters", 300.0)
+                val cooldownH = maxOf(1, r.optInt("cooldown_hours", 24))
+                val lastTriggered = cooldownJson.optLong(ruleId.toString(), 0L)
+                if (nowMs - lastTriggered < cooldownH * 3600_000L) continue
+
+                Location.distanceBetween(userLat, userLng, rLat, rLng, distResult)
+                if (distResult[0] <= radiusM) {
+                    val distStr = formatDistanceAz(distResult[0])
+                    val spotName = r.optString("spot_name", r.optString("name", ""))
+                    val title = r.optString("title", "GeoQuest")
+                        .replace("{mesafe}", distStr)
+                        .replace("{distance}", distStr)
+                        .replace("{mekan}", spotName)
+                        .replace("{spot}", spotName)
+                    val body = r.optString("body", "")
+                        .replace("{mesafe}", distStr)
+                        .replace("{distance}", distStr)
+                        .replace("{mekan}", spotName)
+                        .replace("{spot}", spotName)
+                    val spotId = r.optInt("spot_id", -1)
+
+                    cooldownJson.put(ruleId.toString(), nowMs)
+                    cooldownChanged = true
+                    showAdminOrGeoNotification(9500 + ruleId, title, body, rLat, rLng, spotId)
+                }
+            }
+
+            if (cooldownChanged) {
+                prefs.edit().putString(KEY_AUTO_RULE_COOLDOWNS, cooldownJson.toString()).apply()
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun showAdminOrGeoNotification(
+        notifId: Int,
+        title: String,
+        body: String,
+        focusLat: Double,
+        focusLng: Double,
+        spotId: Int
+    ) {
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            if (!focusLat.isNaN() && !focusLng.isNaN()) {
+                putExtra(EXTRA_FOCUS_LAT, focusLat)
+                putExtra(EXTRA_FOCUS_LNG, focusLng)
+            }
+            if (spotId > 0) {
+                putExtra(EXTRA_FOCUS_SPOT_ID, spotId)
+            }
+        }
+        val openPending = PendingIntent.getActivity(
+            this, notifId, openIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notif = NotificationCompat.Builder(this, CHANNEL_ADMIN_PUSH)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(openPending)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
+            .build()
+
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.notify(notifId, notif)
     }
 
     private fun todayKeyPrefix(): String {
@@ -441,6 +665,10 @@ class BackgroundExplorerService : Service(), LocationListener {
 
     private fun stopExplorer() {
         isRunning = false
+        try {
+            pushScheduler?.shutdownNow()
+            pushScheduler = null
+        } catch (_: Exception) {}
         try {
             if (gpsListening) {
                 locationManager?.removeUpdates(this)

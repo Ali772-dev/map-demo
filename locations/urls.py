@@ -53,4 +53,13 @@ urlpatterns = [
     path('admin-api/delete-spot/<int:coin_id>/', views.admin_delete_spot_view, name='admin_delete_spot'),
     path('admin-api/toggle-ban/<int:user_id>/', views.admin_toggle_ban_view, name='admin_toggle_ban'),
     path('admin-api/all-locations/', views.admin_all_locations_view, name='admin_all_locations'),
+
+    # Bölgəsəl & Avtomatik Bildirişlər (İstifadəçi Poll + Admin İdarəetmə)
+    path('notifications/poll/', views.notifications_poll_view, name='notifications_poll'),
+    path('admin-api/notifications/', views.admin_notifications_list_view, name='admin_notifications_list'),
+    path('admin-api/notifications/send/', views.admin_send_notification_view, name='admin_send_notification'),
+    path('admin-api/notifications/<int:notif_id>/delete/', views.admin_delete_notification_view, name='admin_delete_notification'),
+    path('admin-api/auto-rules/create/', views.admin_create_auto_rule_view, name='admin_create_auto_rule'),
+    path('admin-api/auto-rules/<int:rule_id>/toggle/', views.admin_toggle_auto_rule_view, name='admin_toggle_auto_rule'),
+    path('admin-api/auto-rules/<int:rule_id>/delete/', views.admin_delete_auto_rule_view, name='admin_delete_auto_rule'),
 ]

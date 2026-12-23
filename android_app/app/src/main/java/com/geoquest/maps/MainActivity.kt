@@ -74,6 +74,9 @@ class MainActivity : AppCompatActivity() {
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
     private var triedOfflineFallback: Boolean = false
     private var activeApkDownloadId: Long = -1L
+    private var pendingFocusLat: Double? = null
+    private var pendingFocusLng: Double? = null
+    private var pendingFocusSpotId: Int = -1
     @Volatile
     private var isAppInBackground: Boolean = false
 
@@ -177,6 +180,12 @@ class MainActivity : AppCompatActivity() {
             if (enabled) {
                 runOnUiThread { startBackgroundExplorerIfPermitted() }
             }
+        }
+
+        @JavascriptInterface
+        fun syncAutoRulesToAndroid(rulesJson: String) {
+            val prefs = getSharedPreferences(BackgroundExplorerService.PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putString(BackgroundExplorerService.KEY_AUTO_RULES_JSON, rulesJson).apply()
         }
 
         @JavascriptInterface
@@ -352,6 +361,7 @@ class MainActivity : AppCompatActivity() {
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 progressBar.visibility = View.GONE
+                deliverPendingNotificationFocus()
             }
 
             override fun onReceivedError(
@@ -431,12 +441,55 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
+        extractNotificationFocus(intent)
+
         val startUrl = if (isNetworkAvailable()) {
             BuildConfig.SERVER_URL
         } else {
             BuildConfig.SERVER_URL.trimEnd('/') + "/locations/map/"
         }
         webView.loadUrl(startUrl)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractNotificationFocus(intent)
+        deliverPendingNotificationFocus()
+    }
+
+    private fun extractNotificationFocus(intent: Intent?) {
+        if (intent == null) return
+        if (intent.hasExtra(BackgroundExplorerService.EXTRA_FOCUS_LAT) &&
+            intent.hasExtra(BackgroundExplorerService.EXTRA_FOCUS_LNG)
+        ) {
+            pendingFocusLat = intent.getDoubleExtra(BackgroundExplorerService.EXTRA_FOCUS_LAT, Double.NaN)
+            pendingFocusLng = intent.getDoubleExtra(BackgroundExplorerService.EXTRA_FOCUS_LNG, Double.NaN)
+        }
+        if (intent.hasExtra(BackgroundExplorerService.EXTRA_FOCUS_SPOT_ID)) {
+            pendingFocusSpotId = intent.getIntExtra(BackgroundExplorerService.EXTRA_FOCUS_SPOT_ID, -1)
+        }
+    }
+
+    private fun deliverPendingNotificationFocus() {
+        val lat = pendingFocusLat
+        val lng = pendingFocusLng
+        val spotId = pendingFocusSpotId
+        if ((lat == null || lat.isNaN() || lng == null || lng.isNaN()) && spotId <= 0) return
+
+        val latArg = if (lat != null && !lat.isNaN()) lat.toString() else "null"
+        val lngArg = if (lng != null && !lng.isNaN()) lng.toString() else "null"
+        val spotArg = if (spotId > 0) spotId.toString() else "null"
+        pendingFocusLat = null
+        pendingFocusLng = null
+        pendingFocusSpotId = -1
+
+        webView.postDelayed({
+            webView.evaluateJavascript(
+                "window.focusMapFromNotification && window.focusMapFromNotification($latArg, $lngArg, $spotArg);",
+                null
+            )
+        }, 1200)
     }
 
     override fun onResume() {

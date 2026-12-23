@@ -17,6 +17,9 @@ from .models import (
     PasswordResetCode,
     RecoveryCode,
     LoginAttempt,
+    PushNotification,
+    NotificationDelivery,
+    AutoGeoRule,
 )
 
 
@@ -110,3 +113,20 @@ admin.site.register(RecoveryCode)
 admin.site.register(Place)
 admin.site.register(FavoritePlace)
 admin.site.register(SearchHistory)
+
+
+@admin.register(PushNotification)
+class PushNotificationAdmin(admin.ModelAdmin):
+    list_display = ('title', 'target_type', 'region_name', 'radius_km', 'delivered_count', 'is_active', 'created_at')
+    list_filter = ('target_type', 'is_active', 'created_at')
+    search_fields = ('title', 'body', 'region_name')
+
+
+@admin.register(AutoGeoRule)
+class AutoGeoRuleAdmin(admin.ModelAdmin):
+    list_display = ('name', 'title', 'trigger_radius_meters', 'cooldown_hours', 'is_active', 'created_at')
+    list_filter = ('is_active', 'created_at')
+    search_fields = ('name', 'title', 'body')
+
+
+admin.site.register(NotificationDelivery)

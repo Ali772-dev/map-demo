@@ -762,7 +762,7 @@ def leaderboard_view(request):
         CoinWallet.objects
         .select_related('user', 'user__profile', 'user__profile__active_frame', 'user__profile__active_badge')
         .filter(user__is_superuser=False, user__is_staff=False)
-        .order_by('-total_earned', '-coins')[:10]
+        .order_by('-total_earned', 'user_id')[:10]
     )
     data = []
     for idx, wallet in enumerate(wallets, start=1):
@@ -1977,7 +1977,7 @@ def leaderboard_view(request):
         CoinWallet.objects
         .select_related('user', 'user__profile', 'user__profile__active_frame', 'user__profile__active_badge')
         .filter(user__is_superuser=False, user__is_staff=False)
-        .order_by('-total_earned', '-coins')[:10]
+        .order_by('-total_earned', 'user_id')[:10]
     )
     data = []
     for idx, wallet in enumerate(wallets, start=1):
@@ -3414,7 +3414,8 @@ def admin_gift_coins_view(request):
 
     with transaction.atomic():
         wallet, _ = CoinWallet.objects.select_for_update().get_or_create(user=target_user)
-        wallet.add_coins(amount)
+        # Hədiyyə coin yalnız balansı artırır, liderlik sırasına (total_earned) təsir etmir!
+        wallet.add_coins(amount, count_for_leaderboard=False)
 
     target_profile = getattr(target_user, "profile", None)
     display_name = target_profile.display_name if target_profile else target_user.username

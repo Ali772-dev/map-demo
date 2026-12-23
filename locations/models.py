@@ -63,10 +63,11 @@ class CoinWallet(models.Model):
     def __str__(self):
         return f"{self.user.username} - {self.coins} Coins"
 
-    def add_coins(self, amount):
-        """Coin artırmaq funksiyası"""
+    def add_coins(self, amount, count_for_leaderboard=True):
+        """Coin artırmaq funksiyası (hədiyyə coinlər liderlik sırasına təsir etmir)"""
         self.coins += amount
-        self.total_earned += amount
+        if count_for_leaderboard:
+            self.total_earned += amount
         self.save()
 
     def check_and_give_daily_coin(self):

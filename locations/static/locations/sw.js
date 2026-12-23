@@ -1,10 +1,13 @@
-const SHELL_CACHE = "geoquest-shell-v4";
+const SHELL_CACHE = "geoquest-shell-v5";
 const TILE_CACHE = "geoquest-xankendi-tiles-v4";
 
 const SHELL_ASSETS = [
     "/locations/map/",
+    "/locations/profile/",
+    "/locations/favorites/",
     "/static/locations/manifest.json",
     "/static/locations/maps-and-flags.png",
+    "/static/locations/geoquest-ui.css",
 ];
 
 self.addEventListener("install", (event) => {
@@ -55,10 +58,17 @@ self.addEventListener("fetch", (event) => {
         return;
     }
 
-    // 2. Xəritə səhifəsi və statik fayllar: Network-first, offline olduqda Cache fallback
+    // 2. Xəritə, tam Profil, Favoritlər, statik və media (avatar/çərçivə) faylları: Network-first, offline Cache fallback
     if (
         url.origin === self.location.origin &&
-        (url.pathname === "/locations/map/" || url.pathname.startsWith("/static/locations/"))
+        (
+            url.pathname === "/locations/map/" ||
+            url.pathname === "/locations/profile/" ||
+            url.pathname === "/locations/favorites/" ||
+            url.pathname === "/locations/market/" ||
+            url.pathname.startsWith("/static/locations/") ||
+            url.pathname.startsWith("/media/")
+        )
     ) {
         event.respondWith(
             fetch(req)

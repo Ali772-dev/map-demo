@@ -231,6 +231,15 @@
             if (typeof coins !== "undefined" && Array.isArray(coins) && coins.length > 0) {
                 window.cacheXankendiSpots(coins);
             }
+            // Tam Profil və Favoritlər səhifəsini də offline yaddaşa yaz
+            try {
+                const shellCache = await caches.open("geoquest-shell-v5");
+                await Promise.allSettled([
+                    shellCache.add("/locations/map/"),
+                    shellCache.add("/locations/profile/"),
+                    shellCache.add("/locations/favorites/"),
+                ]);
+            } catch (_) {}
             const meta = { count: urls.length, updatedAt: new Date().toLocaleDateString("az-AZ") };
             localStorage.setItem(PACK_META_KEY, JSON.stringify(meta));
             if (statusEl) statusEl.textContent = `✅ Xankəndi HD hazırdır (${meta.count} hissə)`;

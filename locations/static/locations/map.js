@@ -3561,17 +3561,89 @@ window.switchAdminNotifTab = function (tab) {
     const bPane = document.getElementById("admin-notif-broadcast-pane");
     const rPane = document.getElementById("admin-notif-autorules-pane");
     const gPane = document.getElementById("admin-notif-gift-pane");
+    const repPane = document.getElementById("admin-notif-reports-pane");
     const bBtn = document.getElementById("admin-tab-broadcast");
     const rBtn = document.getElementById("admin-tab-autorules");
     const gBtn = document.getElementById("admin-tab-gift");
+    const repBtn = document.getElementById("admin-tab-reports");
     if (!bPane || !rPane) return;
 
     bPane.style.display = tab === "broadcast" ? "block" : "none";
     rPane.style.display = tab === "autorules" ? "block" : "none";
     if (gPane) gPane.style.display = tab === "gift" ? "block" : "none";
+    if (repPane) repPane.style.display = tab === "reports" ? "block" : "none";
     if (bBtn) bBtn.classList.toggle("active", tab === "broadcast");
     if (rBtn) rBtn.classList.toggle("active", tab === "autorules");
     if (gBtn) gBtn.classList.toggle("active", tab === "gift");
+    if (repBtn) repBtn.classList.toggle("active", tab === "reports");
+
+    if (tab === "reports") {
+        loadAdminReportsList();
+    }
+};
+
+function loadAdminReportsList() {
+    const el = document.getElementById("admin-reports-list");
+    if (!el) return;
+    el.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:12.5px;">Yüklənir...</p>`;
+    fetch("/locations/admin-api/reports/")
+        .then(r => r.json())
+        .then(data => {
+            if (data.status !== "ok") return;
+            const list = data.reports || [];
+            if (!list.length) {
+                el.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:12.5px;">Hələ müraciət yoxdur.</p>`;
+                return;
+            }
+            el.innerHTML = list.map(rep => {
+                const reporterLink = rep.profile_url
+                    ? `<a href="${rep.profile_url}" style="color:var(--primary); text-decoration:none; font-weight:600;">${escapeHtml(rep.display_name)} (@${escapeHtml(rep.username)})</a>`
+                    : `@${escapeHtml(rep.username)}`;
+                const againstPart = rep.reported_username
+                    ? ` · Şikayət edilən: <a href="${rep.reported_profile_url}" style="color:#f87171; text-decoration:none;">@${escapeHtml(rep.reported_username)}</a>`
+                    : "";
+                const titleLine = rep.subject
+                    ? `${escapeHtml(rep.category_label)} — ${escapeHtml(rep.subject)}`
+                    : escapeHtml(rep.category_label);
+                return `
+                    <div class="admin-notif-item">
+                        <div class="admin-notif-item-top">
+                            <div class="admin-notif-item-title">${titleLine}</div>
+                            <div style="display:flex; gap:4px;">
+                                ${rep.status !== "resolved" ? `<button type="button" class="admin-mini-btn" onclick="updateAdminReportStatus(${rep.id}, 'resolved')">Həll edildi</button>` : ""}
+                                <button type="button" class="admin-mini-btn danger" onclick="updateAdminReportStatus(${rep.id}, 'delete')">Sil</button>
+                            </div>
+                        </div>
+                        <div class="admin-notif-item-body">${escapeHtml(rep.message)}</div>
+                        <div class="admin-notif-item-meta">
+                            <span>${reporterLink}${againstPart}</span>
+                            <span class="admin-notif-pill ${rep.status === "resolved" ? "paused" : ""}">${escapeHtml(rep.status_label)} · ${escapeHtml(rep.created_at)}</span>
+                        </div>
+                    </div>
+                `;
+            }).join("");
+        })
+        .catch(() => {
+            el.innerHTML = `<p style="text-align:center; color:#f87171; font-size:12.5px;">Yüklənmədi.</p>`;
+        });
+}
+
+window.updateAdminReportStatus = function (reportId, action) {
+    fetch(`/locations/admin-api/reports/${reportId}/status/`, {
+        method: "POST",
+        headers: {
+            "X-CSRFToken": getCookie("csrftoken"),
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ action }),
+    })
+        .then(r => r.json())
+        .then(data => {
+            if (data.status === "ok") {
+                showTopNotification(data.message, "info");
+                loadAdminReportsList();
+            }
+        });
 };
 
 let adminGiftSearchTimer = null;

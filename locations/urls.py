@@ -57,6 +57,9 @@ urlpatterns = [
 
     # Bölgəsəl & Avtomatik Bildirişlər (İstifadəçi Poll + Admin İdarəetmə)
     path('notifications/poll/', views.notifications_poll_view, name='notifications_poll'),
+    path('report/submit/', views.submit_user_report_view, name='submit_user_report'),
+    path('admin-api/reports/', views.admin_reports_list_view, name='admin_reports_list'),
+    path('admin-api/reports/<int:report_id>/status/', views.admin_report_status_view, name='admin_report_status'),
     path('admin-api/notifications/', views.admin_notifications_list_view, name='admin_notifications_list'),
     path('admin-api/notifications/send/', views.admin_send_notification_view, name='admin_send_notification'),
     path('admin-api/notifications/<int:notif_id>/delete/', views.admin_delete_notification_view, name='admin_delete_notification'),

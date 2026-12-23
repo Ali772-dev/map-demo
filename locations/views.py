@@ -37,6 +37,7 @@ from .models import (
     PushNotification,
     NotificationDelivery,
     AutoGeoRule,
+    UserReport,
 )
 
 COORD_TOLERANCE = 1e-5
@@ -1519,6 +1520,7 @@ def _build_profile_context(target_user, viewer_user):
         'owned_backgrounds': profile.owned_items.filter(item_type='background') if is_owner else [],
         'owned_themes': profile.owned_items.filter(item_type='theme') if is_owner else [],
         'recovery_codes_count': RecoveryCode.objects.filter(user=target_user, used=False).count() if is_owner else 0,
+        'my_reports': list(UserReport.objects.filter(user=target_user)[:8]) if is_owner else [],
     }
 
 
@@ -2734,6 +2736,7 @@ def _build_profile_context(target_user, viewer_user):
         'owned_backgrounds': profile.owned_items.filter(item_type='background') if is_owner else [],
         'owned_themes': profile.owned_items.filter(item_type='theme') if is_owner else [],
         'recovery_codes_count': RecoveryCode.objects.filter(user=target_user, used=False).count() if is_owner else 0,
+        'my_reports': list(UserReport.objects.filter(user=target_user)[:8]) if is_owner else [],
     }
 
 
@@ -3447,3 +3450,140 @@ def admin_gift_coins_view(request):
             "display_name": display_name,
         },
     })
+
+
+# -----------------------------
+# İstifadəçi Şikayət & Xəta Bildirişi (Report) API-ləri
+# -----------------------------
+@login_required
+def submit_user_report_view(request):
+    if request.method != "POST":
+        return JsonResponse({"status": "error", "message": "Yanlış sorğu."}, status=400)
+
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+    except (ValueError, json.JSONDecodeError):
+        return JsonResponse({"status": "error", "message": "Məlumat formatı yanlışdır."}, status=400)
+
+    category = str(payload.get("category", "bug")).strip()
+    subject = str(payload.get("subject", "")).strip()[:140]
+    message = str(payload.get("message", "")).strip()
+    reported_user_id = payload.get("reported_user_id")
+
+    valid_cats = {c[0] for c in UserReport.CATEGORY_CHOICES}
+    if category not in valid_cats:
+        category = "bug"
+
+    if len(message) < 5:
+        return JsonResponse({"status": "error", "message": "Mesaj ən azı 5 simvol olmalıdır."}, status=400)
+    if len(message) > 2000:
+        message = message[:2000]
+
+    # Spam qoruması: saatda maksimum 5 müraciət
+    one_hour_ago = timezone.now() - timedelta(hours=1)
+    recent_count = UserReport.objects.filter(user=request.user, created_at__gte=one_hour_ago).count()
+    if recent_count >= 5 and not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "Çox sayda müraciət göndərdiniz. Bir az sonra yenidən cəhd edin."}, status=429)
+
+    reported_user = None
+    if reported_user_id:
+        try:
+            ru_id = int(reported_user_id)
+            if ru_id != request.user.id:
+                reported_user = User.objects.filter(id=ru_id).first()
+        except (ValueError, TypeError):
+            reported_user = None
+
+    report = UserReport.objects.create(
+        user=request.user,
+        reported_user=reported_user,
+        category=category,
+        subject=subject,
+        message=message,
+    )
+
+    # Adminlərə (superuser) anlıq bildiriş yarat (emojisiz, rəsmi format)
+    cat_label = report.get_category_display()
+    target_part = f" (Şikayət edilən: @{reported_user.username})" if reported_user else ""
+    notif_body = f"@{request.user.username}{target_part}: {message[:180]}"
+    for admin_u in User.objects.filter(is_superuser=True, is_active=True):
+        if admin_u.id == request.user.id:
+            continue
+        PushNotification.objects.create(
+            title=f"Yeni müraciət: {cat_label}",
+            body=notif_body,
+            target_type="user",
+            target_user=admin_u,
+            region_name="Admin",
+            is_active=True,
+            expires_at=timezone.now() + timedelta(days=7),
+            created_by=request.user,
+        )
+
+    return JsonResponse({
+        "status": "ok",
+        "message": "Müraciətiniz adminə göndərildi. Təşəkkür edirik.",
+        "report": {
+            "id": report.id,
+            "category_label": cat_label,
+            "subject": report.subject,
+            "message": report.message,
+            "status_label": report.get_status_display(),
+            "created_at": timezone.localtime(report.created_at).strftime("%d.%m.%Y %H:%M"),
+        },
+    })
+
+
+@login_required
+def admin_reports_list_view(request):
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+
+    reports = []
+    for r in UserReport.objects.select_related("user", "user__profile", "reported_user", "reported_user__profile").order_by("-created_at")[:40]:
+        prof = getattr(r.user, "profile", None)
+        rep_prof = getattr(r.reported_user, "profile", None) if r.reported_user else None
+        reports.append({
+            "id": r.id,
+            "username": r.user.username,
+            "display_name": prof.display_name if prof else r.user.username,
+            "profile_url": f"/locations/u/{prof.public_id}/" if prof else "",
+            "reported_username": r.reported_user.username if r.reported_user else "",
+            "reported_profile_url": f"/locations/u/{rep_prof.public_id}/" if rep_prof else "",
+            "category": r.category,
+            "category_label": r.get_category_display(),
+            "subject": r.subject,
+            "message": r.message,
+            "status": r.status,
+            "status_label": r.get_status_display(),
+            "created_at": timezone.localtime(r.created_at).strftime("%d.%m.%Y %H:%M"),
+        })
+
+    open_count = UserReport.objects.filter(status="open").count()
+    return JsonResponse({"status": "ok", "open_count": open_count, "reports": reports})
+
+
+@login_required
+def admin_report_status_view(request, report_id):
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+
+    report = get_object_or_404(UserReport, id=report_id)
+    try:
+        payload = json.loads(request.body.decode("utf-8")) if request.body else {}
+    except (ValueError, json.JSONDecodeError):
+        payload = {}
+
+    action = payload.get("action", "resolved")
+    if action == "delete":
+        report.delete()
+        return JsonResponse({"status": "ok", "message": "Müraciət silindi."})
+
+    if action in ("open", "reviewed", "resolved"):
+        report.status = action
+        report.save(update_fields=["status"])
+        return JsonResponse({"status": "ok", "message": f"Status yeniləndi: {report.get_status_display()}."})
+
+    return JsonResponse({"status": "error", "message": "Yanlış əməliyyat."}, status=400)

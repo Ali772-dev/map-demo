@@ -961,6 +961,81 @@
             </div>
         </div>
         {% endif %}
+
+        {% if user.is_authenticated %}
+        <!-- Səhifənin Ən Altı: Şikayət və Xəta Bildirişi (2D xətt ikonlu, emojisiz) -->
+        <section class="panel" id="report-section" style="margin-top: 20px;">
+            <div class="panel-header">
+                <h3 style="display:inline-flex; align-items:center; gap:8px;">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path>
+                        <line x1="4" y1="22" x2="4" y2="15"></line>
+                    </svg>
+                    {% if is_owner %}
+                        Xəta bildirişi və şikayət
+                    {% else %}
+                        Şikayət və ya xəta bildirişi
+                    {% endif %}
+                </h3>
+                <span class="panel-note">Birbaşa adminə göndərilir</span>
+            </div>
+
+            <p style="font-size:13px; color:var(--gq-text-secondary); margin:0 0 12px; line-height:1.5;">
+                {% if is_owner %}
+                    Tətbiqdə rastlaşdığınız texniki xətanı, şikayəti və ya təklifinizi aşağıda qeyd edin.
+                {% else %}
+                    <strong>{{ profile.display_name }}</strong> (@{{ profile_user.username }}) haqqında şikayətinizi və ya texniki xətanı adminə bildirə bilərsiniz.
+                {% endif %}
+            </p>
+
+            <div style="display:flex; flex-direction:column; gap:10px;">
+                <div style="display:grid; grid-template-columns:180px 1fr; gap:8px;">
+                    <select id="user-report-category" class="nick-input" style="width:100%;">
+                        <option value="bug" {% if is_owner %}selected{% endif %}>Texniki xəta</option>
+                        <option value="complaint" {% if not is_owner %}selected{% endif %}>Şikayət</option>
+                        <option value="suggestion">Təklif</option>
+                        <option value="other">Digər</option>
+                    </select>
+                    <input type="text" id="user-report-subject" class="nick-input" style="width:100%;" maxlength="140" placeholder="Qısa başlıq (istəyə bağlı)">
+                </div>
+
+                <textarea id="user-report-message" class="nick-input" rows="3" maxlength="2000"
+                          style="width:100%; height:auto; padding:10px 12px; resize:vertical; font-family:inherit; line-height:1.5;"
+                          placeholder="Xəta və ya şikayət haqqında ətraflı məlumat yazın..."></textarea>
+
+                <div style="display:flex; justify-content:flex-end;">
+                    <button type="button" id="user-report-submit-btn" class="nick-save-btn" onclick="submitUserReport()"
+                            style="display:inline-flex; align-items:center; gap:7px; padding:0 16px;">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="22" y1="2" x2="11" y2="13"></line>
+                            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                        </svg>
+                        <span>Adminə göndər</span>
+                    </button>
+                </div>
+            </div>
+
+            {% if is_owner %}
+            <div id="my-reports-wrap" style="margin-top:16px; padding-top:14px; border-top:1px solid var(--gq-border); {% if not my_reports %}display:none;{% endif %}">
+                <div style="font-size:12px; font-weight:600; color:var(--gq-text-muted); margin-bottom:8px; text-transform:uppercase; letter-spacing:0.04em;">
+                    Son müraciətləriniz
+                </div>
+                <div id="my-reports-list">
+                    {% for r in my_reports %}
+                        <div class="list-item">
+                            <div>
+                                <strong style="font-weight:500;">{{ r.get_category_display }}{% if r.subject %} — {{ r.subject }}{% endif %}</strong>
+                                <div style="font-size:12px; color:var(--gq-text-secondary); margin-top:2px;">{{ r.message|truncatechars:140 }}</div>
+                                <div style="font-size:11px; color:var(--gq-text-muted); margin-top:2px;">{{ r.created_at|date:"d.m.Y H:i" }}</div>
+                            </div>
+                            <span class="meta-tag">{{ r.get_status_display }}</span>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+        </section>
+        {% endif %}
     </main>
 
     {% include 'locations/_footer.html' %}
@@ -990,6 +1065,70 @@
             div.textContent = msg;
             document.body.appendChild(div);
             setTimeout(() => div.remove(), 2500);
+        }
+
+        function submitUserReport() {
+            const catEl = document.getElementById("user-report-category");
+            const subjEl = document.getElementById("user-report-subject");
+            const msgEl = document.getElementById("user-report-message");
+            const btn = document.getElementById("user-report-submit-btn");
+
+            const category = catEl ? catEl.value : "bug";
+            const subject = (subjEl ? subjEl.value : "").trim();
+            const message = (msgEl ? msgEl.value : "").trim();
+
+            if (message.length < 5) {
+                showToast("Mesaj ən azı 5 simvol olmalıdır.");
+                return;
+            }
+
+            const payload = { category, subject, message };
+            {% if not is_owner %}
+            payload.reported_user_id = {{ profile_user.id }};
+            {% endif %}
+
+            if (btn) btn.disabled = true;
+            fetch("/locations/report/submit/", {
+                method: "POST",
+                headers: {
+                    "X-CSRFToken": getCookie("csrftoken"),
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify(payload),
+            })
+                .then(r => r.json())
+                .then(data => {
+                    if (btn) btn.disabled = false;
+                    if (data.status === "ok") {
+                        showToast(data.message);
+                        if (subjEl) subjEl.value = "";
+                        if (msgEl) msgEl.value = "";
+                        const wrap = document.getElementById("my-reports-wrap");
+                        const list = document.getElementById("my-reports-list");
+                        if (wrap && list && data.report) {
+                            wrap.style.display = "block";
+                            const r = data.report;
+                            const title = r.subject ? `${esc(r.category_label)} — ${esc(r.subject)}` : esc(r.category_label);
+                            const row = document.createElement("div");
+                            row.className = "list-item";
+                            row.innerHTML = `
+                                <div>
+                                    <strong style="font-weight:500;">${title}</strong>
+                                    <div style="font-size:12px; color:var(--gq-text-secondary); margin-top:2px;">${esc(r.message)}</div>
+                                    <div style="font-size:11px; color:var(--gq-text-muted); margin-top:2px;">${esc(r.created_at)}</div>
+                                </div>
+                                <span class="meta-tag">${esc(r.status_label)}</span>
+                            `;
+                            list.prepend(row);
+                        }
+                    } else {
+                        showToast(data.message || "Göndərilmədi.");
+                    }
+                })
+                .catch(() => {
+                    if (btn) btn.disabled = false;
+                    showToast("Server xətası baş verdi.");
+                });
         }
 
         function copyProfileId(pid) {

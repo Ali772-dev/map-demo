@@ -20,6 +20,7 @@ from .models import (
     PushNotification,
     NotificationDelivery,
     AutoGeoRule,
+    UserReport,
 )
 
 
@@ -130,3 +131,10 @@ class AutoGeoRuleAdmin(admin.ModelAdmin):
 
 
 admin.site.register(NotificationDelivery)
+
+
+@admin.register(UserReport)
+class UserReportAdmin(admin.ModelAdmin):
+    list_display = ('user', 'category', 'subject', 'reported_user', 'status', 'created_at')
+    list_filter = ('category', 'status', 'created_at')
+    search_fields = ('user__username', 'subject', 'message', 'reported_user__username')

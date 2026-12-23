@@ -418,3 +418,35 @@ class AutoGeoRule(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.trigger_radius_meters}m)"
+
+
+class UserReport(models.Model):
+    CATEGORY_CHOICES = [
+        ('bug', 'Texniki xəta'),
+        ('complaint', 'Şikayət'),
+        ('suggestion', 'Təklif'),
+        ('other', 'Digər'),
+    ]
+    STATUS_CHOICES = [
+        ('open', 'Yeni'),
+        ('reviewed', 'Baxıldı'),
+        ('resolved', 'Həll edildi'),
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='submitted_reports', verbose_name="Göndərən")
+    reported_user = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='reports_against', verbose_name="Şikayət edilən")
+    category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default='bug', verbose_name="Kateqoriya")
+    subject = models.CharField(max_length=140, blank=True, verbose_name="Mövzu")
+    message = models.TextField(verbose_name="Mesaj")
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='open', verbose_name="Status")
+    admin_note = models.TextField(blank=True, verbose_name="Admin qeydi")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = "İstifadəçi Müraciəti"
+        verbose_name_plural = "İstifadəçi Müraciətləri"
+
+    def __str__(self):
+        return f"[{self.get_category_display()}] {self.user.username} ({self.get_status_display()})"
+

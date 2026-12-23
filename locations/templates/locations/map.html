@@ -478,10 +478,17 @@
                 <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
             </button>
         </div>
-        <div class="quest-tabs" style="margin-bottom:12px;">
+        <div class="quest-tabs" style="margin-bottom:12px; flex-wrap:wrap;">
             <button type="button" class="quest-tab-btn active" id="admin-tab-broadcast" onclick="switchAdminNotifTab('broadcast')">📢 Yayım</button>
             <button type="button" class="quest-tab-btn" id="admin-tab-autorules" onclick="switchAdminNotifTab('autorules')">⚙️ Qaydalar</button>
-            <button type="button" class="quest-tab-btn" id="admin-tab-gift" onclick="switchAdminNotifTab('gift')">🎁 Hədiyyə Coin</button>
+            <button type="button" class="quest-tab-btn" id="admin-tab-gift" onclick="switchAdminNotifTab('gift')">🎁 Hədiyyə</button>
+            <button type="button" class="quest-tab-btn" id="admin-tab-reports" onclick="switchAdminNotifTab('reports')" style="display:inline-flex; align-items:center; justify-content:center; gap:5px;">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path>
+                    <line x1="4" y1="22" x2="4" y2="15"></line>
+                </svg>
+                <span>Müraciətlər</span>
+            </button>
         </div>
 
         <!-- Tab 1: Anlıq Bölgesel Bildiriş Göndər -->
@@ -616,6 +623,16 @@
                 <button type="button" class="btn btn-primary" style="background:var(--primary); color:#141415;" onclick="sendAdminGiftFromMap()">🎁 Hədiyyə Coin Göndər</button>
             </div>
         </div>
+
+        <!-- Tab 4: İstifadəçi Şikayət və Xəta Bildirişləri -->
+        <div id="admin-notif-reports-pane" style="display:none;">
+            <div style="font-size:12px; color:var(--text-secondary); margin-bottom:10px; line-height:1.45;">
+                İstifadəçilərin profil səhifəsindən göndərdiyi texniki xəta, şikayət və təklif müraciətləri.
+            </div>
+            <div id="admin-reports-list" class="admin-notif-list">
+                <p style="text-align:center; color:var(--text-muted); font-size:12.5px;">Yüklənir...</p>
+            </div>
+        </div>
     </div>
     {% endif %}
 
@@ -691,7 +708,7 @@
         const defaultAvatarUrl = "{% static 'locations/maps-and-flags.png' %}";
         let shareLiveLocation = {{ user_share_live_location|yesno:"true,false" }};
     </script>
-    <script src="{% static 'locations/map.js' %}?v=nav27"></script>
+    <script src="{% static 'locations/map.js' %}?v=nav28"></script>
     <script src="{% static 'locations/offline_xankendi.js' %}?v=nav22"></script>
     <script
         src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places,geometry,routes,marker&callback=initMap"

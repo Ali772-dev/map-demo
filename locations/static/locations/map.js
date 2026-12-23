@@ -539,6 +539,9 @@ function setupCategoryChips() {
 const MIN_SPOT_ZOOM = 14;
 
 function applyCategoryFilter() {
+    if (typeof window.redrawXankendiOfflineMap === "function") {
+        window.redrawXankendiOfflineMap();
+    }
     if (activeCategory === "none") {
         coins.forEach(coin => {
             if (coin.marker) coin.marker.map = null;
@@ -2776,6 +2779,7 @@ function refreshQuestBadge() {
         .then(data => {
             if (!data) return;
             cachedQuestsData = data;
+            if (typeof window.cacheOfflineQuests === "function") window.cacheOfflineQuests(data);
             updateQuestBadgeUI(data.claimable_count || 0);
         })
         .catch(() => {});
@@ -2791,11 +2795,16 @@ window.openQuests = function () {
         .then(res => res.json())
         .then(data => {
             cachedQuestsData = data;
+            if (typeof window.cacheOfflineQuests === "function") window.cacheOfflineQuests(data);
             updateQuestBadgeUI(data.claimable_count || 0);
             renderQuests();
         })
         .catch(() => {
-            if (listEl) {
+            const cached = typeof window.getCachedOfflineQuests === "function" ? window.getCachedOfflineQuests() : null;
+            if (cached) {
+                cachedQuestsData = cached;
+                renderQuests();
+            } else if (listEl) {
                 listEl.innerHTML = `<p style="text-align:center; color:#dc2626; font-size:13px;">Tapşırıqlar yüklənmədi.</p>`;
             }
         });

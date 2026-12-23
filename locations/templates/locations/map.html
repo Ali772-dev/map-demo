@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'locations/map.css' %}?v=nav17">
+    <link rel="stylesheet" href="{% static 'locations/map.css' %}?v=nav18">
 </head>
 <body data-theme="{{ user_theme_code|default:'default' }}">
     <!-- Bildirişlər -->
@@ -171,14 +171,12 @@
         </div>
     </div>
 
-    <!-- Xankəndi Offline Xəritə Overlay (İnternetsiz Avtomatik və ya Əl ilə Açılır) -->
+    <!-- Xankəndi Offline Xəritə Overlay (Üst/Alt Menyu, Profil, Cüzdan, Tapşırıq QALIR!) -->
     <div id="offline-map-overlay" class="offline-map-overlay" style="display:none;">
-        <div class="offline-map-topbar">
-            <div class="offline-map-title">
-                <span class="offline-dot"></span>
-                <strong>Xankəndi Offline Xəritə</strong>
-            </div>
-            <button type="button" class="offline-close-btn" onclick="closeXankendiOfflineMode()">Online-a qayıt</button>
+        <div class="offline-status-pill">
+            <span class="offline-dot"></span>
+            <span>Xankəndi Offline</span>
+            <button type="button" class="offline-close-btn" onclick="closeXankendiOfflineMode()">Online</button>
         </div>
         <canvas id="offline-map-canvas" class="offline-map-canvas"></canvas>
         <div class="offline-map-controls">
@@ -505,8 +503,8 @@
         const defaultAvatarUrl = "{% static 'locations/maps-and-flags.png' %}";
         let shareLiveLocation = {{ user_share_live_location|yesno:"true,false" }};
     </script>
-    <script src="{% static 'locations/map.js' %}?v=nav17"></script>
-    <script src="{% static 'locations/offline_xankendi.js' %}?v=nav17"></script>
+    <script src="{% static 'locations/map.js' %}?v=nav18"></script>
+    <script src="{% static 'locations/offline_xankendi.js' %}?v=nav18"></script>
     <script
         src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places,geometry,routes,marker&callback=initMap"
         async

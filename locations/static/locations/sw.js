@@ -1,5 +1,5 @@
-const SHELL_CACHE = "geoquest-shell-v1";
-const TILE_CACHE = "geoquest-xankendi-tiles-v1";
+const SHELL_CACHE = "geoquest-shell-v2";
+const TILE_CACHE = "geoquest-xankendi-tiles-v2";
 
 const SHELL_ASSETS = [
     "/locations/map/",
@@ -34,8 +34,11 @@ self.addEventListener("fetch", (event) => {
     if (req.method !== "GET") return;
     const url = new URL(req.url);
 
-    // 1. OpenStreetMap Xankəndi tile-ları: Cache-first (internetsiz dərhal açılsın)
-    if (url.hostname.endsWith("tile.openstreetmap.org")) {
+    // 1. CARTO Voyager / OSM Xankəndi tile-ları: Cache-first (internetsiz dərhal açılsın)
+    if (
+        url.hostname.endsWith("basemaps.cartocdn.com") ||
+        url.hostname.endsWith("tile.openstreetmap.org")
+    ) {
         event.respondWith(
             caches.open(TILE_CACHE).then((cache) =>
                 cache.match(req).then((cached) => {

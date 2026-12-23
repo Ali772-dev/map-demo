@@ -1,11 +1,12 @@
 // ============================================================================
-// GeoQuest — Xankəndi Offline Xəritə & Ziyarət Kuyruğu Sistemi
+// GeoQuest — Xankəndi Offline Xəritə (CARTO Voyager Google-tərzi + Tam HUD)
 // ============================================================================
 (function () {
-    const TILE_CACHE_NAME = "geoquest-xankendi-tiles-v1";
+    const TILE_CACHE_NAME = "geoquest-xankendi-tiles-v2";
     const SPOTS_STORAGE_KEY = "geoquest_xankendi_spots_v1";
     const QUEUE_STORAGE_KEY = "geoquest_offline_visits_v1";
-    const PACK_META_KEY = "geoquest_xankendi_pack_meta_v1";
+    const PACK_META_KEY = "geoquest_xankendi_pack_meta_v2";
+    const QUESTS_CACHE_KEY = "geoquest_cached_quests_v1";
 
     // Xankəndi şəhəri sərhədləri (mərkəz: 39.8177, 46.7528)
     const XANKENDI_CENTER = { lat: 39.8177, lng: 46.7528 };
@@ -22,20 +23,32 @@
         maxLng: 46.768,
     };
 
+    const CAT_STYLE = {
+        historical: { icon: "🏛️", c1: "#f59e0b", c2: "#d97706" },
+        restaurant: { icon: "🍽️", c1: "#fb7185", c2: "#e11d48" },
+        landmark: { icon: "📸", c1: "#60a5fa", c2: "#2563eb" },
+        park: { icon: "🌿", c1: "#34d399", c2: "#059669" },
+        coin: { icon: "🪙", c1: "#facc15", c2: "#d97706" },
+    };
+
     let offlineActive = false;
     let offlineZoom = 15;
     let offlineCenter = { ...XANKENDI_CENTER };
     let offlineUserPos = null;
     let offlineSpots = [];
-    let selectedOfflineSpot = null;
     let tileBitmapCache = new Map();
+    let userAvatarImg = null;
     let isDragging = false;
     let dragStart = null;
     let pinchStartDist = null;
     let offlineWatchId = null;
 
+    function getTileUrl(z, x, y) {
+        return `https://a.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png`;
+    }
+
     // ------------------------------------------------------------------------
-    // Helpers: Web Mercator (Slippy Map Tiles) & Haversine
+    // Helpers: Web Mercator & Haversine
     // ------------------------------------------------------------------------
     function lngToTileX(lng, z) {
         return ((lng + 180) / 360) * Math.pow(2, z);
@@ -77,7 +90,7 @@
             const yMax = Math.floor(latToTileY(bounds.minLat, z));
             for (let x = xMin; x <= xMax; x++) {
                 for (let y = yMin; y <= yMax; y++) {
-                    urls.push(`https://tile.openstreetmap.org/${z}/${x}/${y}.png`);
+                    urls.push(getTileUrl(z, x, y));
                 }
             }
         };
@@ -89,7 +102,7 @@
     }
 
     // ------------------------------------------------------------------------
-    // Cache Spots & Offline Visit Queue
+    // Cache Spots, Quests & Offline Visit Queue
     // ------------------------------------------------------------------------
     window.cacheXankendiSpots = function (allSpots) {
         if (!Array.isArray(allSpots)) return;
@@ -106,12 +119,32 @@
         offlineSpots = xk;
     };
 
+    window.cacheOfflineQuests = function (data) {
+        if (!data) return;
+        try {
+            localStorage.setItem(QUESTS_CACHE_KEY, JSON.stringify(data));
+        } catch (_) {}
+    };
+
+    window.getCachedOfflineQuests = function () {
+        try {
+            const raw = localStorage.getItem(QUESTS_CACHE_KEY);
+            return raw ? JSON.parse(raw) : null;
+        } catch (_) {
+            return null;
+        }
+    };
+
     function loadCachedSpots() {
         try {
             const raw = localStorage.getItem(SPOTS_STORAGE_KEY);
             offlineSpots = raw ? JSON.parse(raw) : [];
         } catch (_) {
             offlineSpots = [];
+        }
+        // Online `coins` də mövcuddursa onları da istifadə et
+        if ((!offlineSpots || offlineSpots.length === 0) && typeof coins !== "undefined" && Array.isArray(coins)) {
+            window.cacheXankendiSpots(coins);
         }
     }
 
@@ -142,8 +175,22 @@
         }
     }
 
+    function preloadUserAvatar() {
+        const src = (typeof userAvatarUrl !== "undefined" && userAvatarUrl)
+            ? userAvatarUrl
+            : (typeof defaultAvatarUrl !== "undefined" ? defaultAvatarUrl : "");
+        if (!src) return;
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+            userAvatarImg = img;
+            if (offlineActive) drawOfflineMap();
+        };
+        img.src = src;
+    }
+
     // ------------------------------------------------------------------------
-    // Xankəndi Offline Paketini Yüklə (~96 tile, ~1.5 MB)
+    // Xankəndi Offline Paketini Yüklə (CARTO Voyager — Google Maps tərzi!)
     // ------------------------------------------------------------------------
     window.downloadXankendiOfflinePack = async function () {
         if (!("caches" in window)) {
@@ -160,7 +207,7 @@
         try {
             const cache = await caches.open(TILE_CACHE_NAME);
             let done = 0;
-            const batchSize = 6;
+            const batchSize = 8;
             for (let i = 0; i < urls.length; i += batchSize) {
                 const batch = urls.slice(i, i + batchSize);
                 await Promise.all(
@@ -181,14 +228,13 @@
                     statusEl.textContent = `📥 Xankəndi yüklənir: ${done} / ${urls.length}`;
                 }
             }
-            // Məkanları da yeniləyib yadda saxla
             if (typeof coins !== "undefined" && Array.isArray(coins) && coins.length > 0) {
                 window.cacheXankendiSpots(coins);
             }
             const meta = { count: urls.length, updatedAt: new Date().toLocaleDateString("az-AZ") };
             localStorage.setItem(PACK_META_KEY, JSON.stringify(meta));
-            if (statusEl) statusEl.textContent = `✅ Xankəndi hazırdır (${meta.count} xəritə hissəsi)`;
-            notifyUser("✅ Xankəndi offline xəritəsi yükləndi! İndi internetsiz də işləyəcək.");
+            if (statusEl) statusEl.textContent = `✅ Xankəndi HD hazırdır (${meta.count} hissə)`;
+            notifyUser("✅ Xankəndi HD offline xəritəsi yükləndi! İndi internetsiz də işləyəcək.");
         } catch (err) {
             if (statusEl) statusEl.textContent = "⚠️ Yükləmə yarımçıq qaldı, yenidən yoxlayın.";
             notifyUser("Offline xəritə yüklənərkən xəta baş verdi.", "error");
@@ -204,9 +250,9 @@
             const meta = JSON.parse(localStorage.getItem(PACK_META_KEY) || "null");
             const qCount = getOfflineQueue().length;
             if (meta) {
-                statusEl.textContent = `✅ Xankəndi yüklüdür (${meta.count} hissə)${qCount ? ` · ${qCount} gözləyən ziyarət` : ""}`;
+                statusEl.textContent = `✅ Xankəndi HD yüklüdür (${meta.count} hissə)${qCount ? ` · ${qCount} gözləyən ziyarət` : ""}`;
             } else {
-                statusEl.textContent = "Xankəndi küçələri (~1.5 MB) telefon yaddaşına yüklənir";
+                statusEl.textContent = "Xankəndi HD xəritəsi (~1.5 MB) telefon yaddaşına yüklənir";
             }
         } catch (_) {}
     }
@@ -241,7 +287,7 @@
                         updateWalletUI(data.new_balance, data.total_earned);
                     }
                 } else if (resp.status >= 400 && resp.status < 500) {
-                    // Artıq ziyarət edilib və ya etibarsızdır — kuyruqdan çıxar
+                    // Artıq ziyarət edilib
                 } else {
                     remaining.push(item);
                 }
@@ -260,7 +306,7 @@
     };
 
     // ------------------------------------------------------------------------
-    // Xankəndi Offline Canvas Xəritəsi (0 CDN, 100% İnternetsiz!)
+    // Xankəndi Offline Canvas Xəritəsi (Google Maps kimi təmiz görünüş!)
     // ------------------------------------------------------------------------
     function drawOfflineMap() {
         const canvas = document.getElementById("offline-map-canvas");
@@ -277,7 +323,7 @@
         const ctx = canvas.getContext("2d");
         ctx.save();
         ctx.scale(dpr, dpr);
-        ctx.fillStyle = "#141619";
+        ctx.fillStyle = "#f1f5f9";
         ctx.fillRect(0, 0, w, h);
 
         const z = offlineZoom;
@@ -294,13 +340,13 @@
             for (let ty = startY; ty <= endY; ty++) {
                 const px = Math.round(w / 2 + (tx - centerTX) * tileSize);
                 const py = Math.round(h / 2 + (ty - centerTY) * tileSize);
-                const url = `https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`;
+                const url = getTileUrl(z, tx, ty);
                 const cachedImg = tileBitmapCache.get(url);
 
                 if (cachedImg && cachedImg !== "loading" && cachedImg !== "miss") {
                     ctx.drawImage(cachedImg, px, py, tileSize, tileSize);
                 } else {
-                    ctx.strokeStyle = "rgba(255,255,255,0.05)";
+                    ctx.strokeStyle = "rgba(15, 23, 42, 0.05)";
                     ctx.strokeRect(px, py, tileSize, tileSize);
                     if (!cachedImg) {
                         tileBitmapCache.set(url, "loading");
@@ -310,54 +356,96 @@
             }
         }
 
-        // Məkan markerlərini çək
+        // Kateqoriya filtrinə uyğun rəngli Google Maps tərzi +Coin həbləri çək
+        const curCat = (typeof activeCategory !== "undefined" ? activeCategory : "all");
         const queuedIds = new Set(getOfflineQueue().map((q) => q.spot_id));
-        offlineSpots.forEach((spot) => {
-            const sx = w / 2 + (lngToTileX(spot.lng, z) - centerTX) * tileSize;
-            const sy = h / 2 + (latToTileY(spot.lat, z) - centerTY) * tileSize;
-            spot._px = sx;
-            spot._py = sy;
-            if (sx < -60 || sx > w + 60 || sy < -40 || sy > h + 40) return;
 
-            const visited = spot.collected || spot.visited_today || queuedIds.has(spot.id);
-            const label = visited ? "✓" : `+${spot.amount}`;
+        if (curCat !== "none" && z >= 14) {
+            offlineSpots.forEach((spot) => {
+                if (curCat !== "all" && spot.category !== curCat) {
+                    spot._px = null;
+                    spot._py = null;
+                    return;
+                }
+                const sx = w / 2 + (lngToTileX(spot.lng, z) - centerTX) * tileSize;
+                const sy = h / 2 + (latToTileY(spot.lat, z) - centerTY) * tileSize;
+                spot._px = sx;
+                spot._py = sy;
+                if (sx < -70 || sx > w + 70 || sy < -40 || sy > h + 40) return;
 
-            ctx.beginPath();
-            ctx.roundRect(sx - 24, sy - 14, 48, 28, 14);
-            ctx.fillStyle = visited ? "#10b981" : "#d4a259";
-            ctx.fill();
-            ctx.lineWidth = 2;
-            ctx.strokeStyle = "#ffffff";
-            ctx.stroke();
+                const visited = spot.collected || spot.visited_today || queuedIds.has(spot.id);
+                const st = CAT_STYLE[spot.category] || CAT_STYLE.landmark;
+                const label = visited ? `${st.icon} ✅` : `${st.icon} +${spot.amount} 🪙`;
+                const pillW = visited ? 58 : 78;
+                const pillH = 28;
 
-            ctx.fillStyle = visited ? "#ffffff" : "#141415";
-            ctx.font = "bold 12px Instrument Sans, sans-serif";
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.fillText(label, sx, sy);
-        });
+                ctx.save();
+                ctx.shadowColor = "rgba(15, 23, 42, 0.28)";
+                ctx.shadowBlur = 10;
+                ctx.shadowOffsetY = 4;
 
-        // İstifadəçinin canlı GPS nöqtəsi
+                const grad = ctx.createLinearGradient(sx - pillW / 2, sy - pillH / 2, sx + pillW / 2, sy + pillH / 2);
+                if (visited) {
+                    grad.addColorStop(0, "#10b981");
+                    grad.addColorStop(1, "#059669");
+                } else {
+                    grad.addColorStop(0, st.c1);
+                    grad.addColorStop(1, st.c2);
+                }
+
+                ctx.beginPath();
+                ctx.roundRect(sx - pillW / 2, sy - pillH / 2, pillW, pillH, 14);
+                ctx.fillStyle = grad;
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = "#ffffff";
+                ctx.stroke();
+                ctx.restore();
+
+                ctx.fillStyle = "#ffffff";
+                ctx.font = "bold 12px Instrument Sans, -apple-system, sans-serif";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillText(label, sx, sy + 0.5);
+            });
+        }
+
+        // İstifadəçinin canlı GPS mövqeyi (öz avatarı + mavi halqa!)
         if (offlineUserPos) {
             const ux = w / 2 + (lngToTileX(offlineUserPos.lng, z) - centerTX) * tileSize;
             const uy = h / 2 + (latToTileY(offlineUserPos.lat, z) - centerTY) * tileSize;
 
             ctx.beginPath();
-            ctx.arc(ux, uy, 22, 0, Math.PI * 2);
-            ctx.fillStyle = "rgba(59, 130, 246, 0.22)";
+            ctx.arc(ux, uy, 28, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(37, 99, 235, 0.16)";
             ctx.fill();
 
+            ctx.save();
             ctx.beginPath();
-            ctx.arc(ux, uy, 9, 0, Math.PI * 2);
-            ctx.fillStyle = "#2563eb";
+            ctx.arc(ux, uy, 18, 0, Math.PI * 2);
+            ctx.closePath();
+            ctx.fillStyle = "#ffffff";
             ctx.fill();
+            ctx.clip();
+            if (userAvatarImg) {
+                ctx.drawImage(userAvatarImg, ux - 18, uy - 18, 36, 36);
+            } else {
+                ctx.fillStyle = "#2563eb";
+                ctx.fillRect(ux - 18, uy - 18, 36, 36);
+            }
+            ctx.restore();
+
+            ctx.beginPath();
+            ctx.arc(ux, uy, 18, 0, Math.PI * 2);
             ctx.lineWidth = 3;
-            ctx.strokeStyle = "#ffffff";
+            ctx.strokeStyle = "#2563eb";
             ctx.stroke();
         }
 
         ctx.restore();
     }
+
+    window.redrawXankendiOfflineMap = drawOfflineMap;
 
     async function loadTileImage(url) {
         try {
@@ -399,7 +487,6 @@
     }
 
     function openOfflineSpotCard(spot) {
-        selectedOfflineSpot = spot;
         const card = document.getElementById("offline-spot-card");
         const titleEl = document.getElementById("offline-spot-title");
         const metaEl = document.getElementById("offline-spot-meta");
@@ -461,15 +548,17 @@
     }
 
     // ------------------------------------------------------------------------
-    // Offline Modu Aç / Bağla
+    // Offline Modu Aç / Bağla (Üst/Alt Menyu, Cüzdan, Profil, Tapşırıq QALIR!)
     // ------------------------------------------------------------------------
     window.openXankendiOfflineMode = function () {
         loadCachedSpots();
         offlineActive = true;
+        document.body.classList.add("offline-map-open");
         const overlay = document.getElementById("offline-map-overlay");
-        if (overlay) overlay.style.display = "flex";
+        if (overlay) overlay.style.display = "block";
+        const layersPopover = document.getElementById("map-layers-popover");
+        if (layersPopover) layersPopover.style.display = "none";
 
-        // İstifadəçi mövqeyi varsa onu götür, yoxsa Xankəndi mərkəzinə fokuslan
         if (typeof userMarker !== "undefined" && typeof getMarkerLatLng === "function") {
             const p = getMarkerLatLng(userMarker);
             if (p) {
@@ -501,6 +590,7 @@
 
     window.closeXankendiOfflineMode = function () {
         offlineActive = false;
+        document.body.classList.remove("offline-map-open");
         const overlay = document.getElementById("offline-map-overlay");
         if (overlay) overlay.style.display = "none";
         const card = document.getElementById("offline-spot-card");
@@ -531,7 +621,7 @@
             const rect = canvas.getBoundingClientRect();
             const x = clientX - rect.left;
             const y = clientY - rect.top;
-            const hit = offlineSpots.find((s) => s._px != null && Math.hypot(s._px - x, s._py - y) <= 28);
+            const hit = offlineSpots.find((s) => s._px != null && Math.hypot(s._px - x, s._py - y) <= 36);
             if (hit) {
                 openOfflineSpotCard(hit);
             } else {
@@ -560,7 +650,6 @@
             dragStart = null;
         });
 
-        // Pinch-zoom
         canvas.addEventListener("touchmove", (e) => {
             if (e.touches.length === 2) {
                 const d = Math.hypot(
@@ -601,14 +690,37 @@
         });
     }
 
-    // ------------------------------------------------------------------------
-    // Init: Service Worker + Auto-Offline Detection + Online Sync
-    // ------------------------------------------------------------------------
+    // Offline ikən Profil və Mağaza linklərinə basanda səhifə xətası vermədən mini-modalı aç
+    function bindOfflineNavInterceptors() {
+        const profileLink = document.querySelector(".mobile-bottom-nav a[href*='/profile']");
+        if (profileLink) {
+            profileLink.addEventListener("click", (e) => {
+                if (!navigator.onLine || offlineActive) {
+                    e.preventDefault();
+                    if (typeof toggleModal === "function") {
+                        toggleModal("profileModal", "profileOverlay");
+                    }
+                }
+            });
+        }
+        const marketLink = document.querySelector(".mobile-bottom-nav a[href*='/market']");
+        if (marketLink) {
+            marketLink.addEventListener("click", (e) => {
+                if (!navigator.onLine) {
+                    e.preventDefault();
+                    notifyUser("🛍️ Mağaza üçün internet bağlantısı tələb olunur.", "info");
+                }
+            });
+        }
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
         if ("serviceWorker" in navigator) {
             navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
         }
+        preloadUserAvatar();
         bindCanvasEvents();
+        bindOfflineNavInterceptors();
         updateOfflinePackStatusUI();
 
         window.addEventListener("online", () => {
@@ -621,7 +733,6 @@
             window.openXankendiOfflineMode();
         });
 
-        // Səhifə internetsiz açıldısa dərhal Xankəndi Offline Xəritəsini göstər
         if (!navigator.onLine) {
             window.openXankendiOfflineMode();
         } else {

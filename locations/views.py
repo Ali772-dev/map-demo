@@ -1569,12 +1569,14 @@ def search_users_view(request):
     for p in profiles:
         wallet = getattr(p.user, 'wallet', None)
         results.append({
+            "user_id": p.user_id,
             "username": p.user.username,
             "display_name": p.display_name,
             "public_id": p.public_id,
             "avatar_url": p.avatar.url if p.avatar else "",
             "frame_url": p.active_frame.image.url if (p.active_frame and p.active_frame.image) else "",
             "badge_text": _format_title_key(p.active_title_key),
+            "coins": wallet.coins if wallet else 0,
             "total_earned": wallet.total_earned if wallet else 0,
             "profile_url": f"/locations/u/{p.public_id}/",
         })
@@ -2782,12 +2784,14 @@ def search_users_view(request):
     for p in profiles:
         wallet = getattr(p.user, 'wallet', None)
         results.append({
+            "user_id": p.user_id,
             "username": p.user.username,
             "display_name": p.display_name,
             "public_id": p.public_id,
             "avatar_url": p.avatar.url if p.avatar else "",
             "frame_url": p.active_frame.image.url if (p.active_frame and p.active_frame.image) else "",
             "badge_text": _format_title_key(p.active_title_key),
+            "coins": wallet.coins if wallet else 0,
             "total_earned": wallet.total_earned if wallet else 0,
             "profile_url": f"/locations/u/{p.public_id}/",
         })
@@ -3070,7 +3074,10 @@ def notifications_poll_view(request):
         focus_lat = n.target_lat
         focus_lng = n.target_lng
 
-        if n.target_type == "all":
+        if n.target_type == "user":
+            if not request.user.is_authenticated or n.target_user_id != request.user.id:
+                continue
+        elif n.target_type == "all":
             if user_lat is not None and user_lng is not None and focus_lat is not None and focus_lng is not None:
                 dist_m = _haversine_meters(user_lat, user_lng, focus_lat, focus_lng)
         else:
@@ -3350,3 +3357,81 @@ def admin_delete_auto_rule_view(request, rule_id):
     rule = get_object_or_404(AutoGeoRule, id=rule_id)
     rule.delete()
     return JsonResponse({"status": "ok", "message": "🗑️ Avtomatik qayda silindi."})
+
+
+@login_required
+def admin_gift_coins_view(request):
+    """Admin istənilən istifadəçiyə hədiyyə coin göndərir və şəxsi bildiriş yaradır."""
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+        amount = int(payload.get("amount", 0))
+        note = str(payload.get("note", "")).strip()[:240]
+        user_id = payload.get("user_id")
+        identifier = str(payload.get("identifier", "")).strip().lstrip("#").lstrip("@")
+    except (ValueError, TypeError, json.JSONDecodeError):
+        return JsonResponse({"status": "error", "message": "Məlumatları düzgün daxil edin."}, status=400)
+
+    if amount < 1 or amount > 100000:
+        return JsonResponse({"status": "error", "message": "Coin miqdarı 1 ilə 100 000 arasında olmalıdır."}, status=400)
+
+    target_user = None
+    if user_id:
+        target_user = User.objects.filter(id=int(user_id)).first()
+    elif identifier:
+        prof = (
+            Profile.objects
+            .select_related("user")
+            .filter(
+                Q(public_id__iexact=identifier)
+                | Q(user__username__iexact=identifier)
+                | Q(nickname__iexact=identifier)
+            )
+            .first()
+        )
+        if prof:
+            target_user = prof.user
+        else:
+            target_user = User.objects.filter(username__iexact=identifier).first()
+
+    if not target_user:
+        return JsonResponse({"status": "error", "message": "İstifadəçi tapılmadı."}, status=404)
+
+    with transaction.atomic():
+        wallet, _ = CoinWallet.objects.select_for_update().get_or_create(user=target_user)
+        wallet.add_coins(amount)
+
+    target_profile = getattr(target_user, "profile", None)
+    display_name = target_profile.display_name if target_profile else target_user.username
+
+    gift_body = (
+        f"Admin sənə +{amount} Hədiyyə Coin göndərdi! 💬 \"{note}\""
+        if note
+        else f"Admin sənə +{amount} Hədiyyə Coin göndərdi! Balansına avtomatik əlavə olundu."
+    )
+    PushNotification.objects.create(
+        title=f"🎁 +{amount} Hədiyyə Coin Qazandın!",
+        body=gift_body,
+        target_type="user",
+        target_user=target_user,
+        region_name=f"@{target_user.username}",
+        is_active=True,
+        expires_at=timezone.now() + timedelta(days=7),
+        created_by=request.user,
+    )
+
+    return JsonResponse({
+        "status": "ok",
+        "message": f"🎁 {display_name} (@{target_user.username}) hesabına +{amount} Coin göndərildi!",
+        "new_balance": wallet.coins,
+        "total_earned": wallet.total_earned,
+        "recipient": {
+            "user_id": target_user.id,
+            "username": target_user.username,
+            "display_name": display_name,
+        },
+    })

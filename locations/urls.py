@@ -53,6 +53,7 @@ urlpatterns = [
     path('admin-api/delete-spot/<int:coin_id>/', views.admin_delete_spot_view, name='admin_delete_spot'),
     path('admin-api/toggle-ban/<int:user_id>/', views.admin_toggle_ban_view, name='admin_toggle_ban'),
     path('admin-api/all-locations/', views.admin_all_locations_view, name='admin_all_locations'),
+    path('admin-api/gift-coins/', views.admin_gift_coins_view, name='admin_gift_coins'),
 
     # Bölgəsəl & Avtomatik Bildirişlər (İstifadəçi Poll + Admin İdarəetmə)
     path('notifications/poll/', views.notifications_poll_view, name='notifications_poll'),

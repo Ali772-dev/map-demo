@@ -3560,15 +3560,110 @@ window.openAdminNotifications = function () {
 window.switchAdminNotifTab = function (tab) {
     const bPane = document.getElementById("admin-notif-broadcast-pane");
     const rPane = document.getElementById("admin-notif-autorules-pane");
+    const gPane = document.getElementById("admin-notif-gift-pane");
     const bBtn = document.getElementById("admin-tab-broadcast");
     const rBtn = document.getElementById("admin-tab-autorules");
+    const gBtn = document.getElementById("admin-tab-gift");
     if (!bPane || !rPane) return;
 
-    const isBroadcast = tab === "broadcast";
-    bPane.style.display = isBroadcast ? "block" : "none";
-    rPane.style.display = isBroadcast ? "none" : "block";
-    if (bBtn) bBtn.classList.toggle("active", isBroadcast);
-    if (rBtn) rBtn.classList.toggle("active", !isBroadcast);
+    bPane.style.display = tab === "broadcast" ? "block" : "none";
+    rPane.style.display = tab === "autorules" ? "block" : "none";
+    if (gPane) gPane.style.display = tab === "gift" ? "block" : "none";
+    if (bBtn) bBtn.classList.toggle("active", tab === "broadcast");
+    if (rBtn) rBtn.classList.toggle("active", tab === "autorules");
+    if (gBtn) gBtn.classList.toggle("active", tab === "gift");
+};
+
+let adminGiftSearchTimer = null;
+window.adminSearchGiftUsers = function (query) {
+    const resEl = document.getElementById("admin-gift-search-results");
+    if (!resEl) return;
+    const q = (query || "").trim();
+    if (adminGiftSearchTimer) clearTimeout(adminGiftSearchTimer);
+    if (q.length < 1) {
+        resEl.innerHTML = "";
+        return;
+    }
+    adminGiftSearchTimer = setTimeout(() => {
+        fetch(`/locations/search-users/?q=${encodeURIComponent(q)}`)
+            .then(r => r.json())
+            .then(data => {
+                const users = data.users || [];
+                if (!users.length) {
+                    resEl.innerHTML = `<div style="font-size:12px; color:var(--text-muted); padding:4px 2px;">İstifadəçi tapılmadı</div>`;
+                    return;
+                }
+                resEl.innerHTML = users.map(u => `
+                    <div class="admin-notif-item" style="cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 10px;"
+                         onclick="selectAdminGiftUser(${u.user_id}, '${escapeHtml(u.display_name || u.username)}', '${escapeHtml(u.username)}', ${u.coins || 0})">
+                        <div>
+                            <div style="font-size:12.5px; font-weight:600;">${escapeHtml(u.display_name || u.username)}</div>
+                            <div style="font-size:11px; color:var(--text-muted);">@${escapeHtml(u.username)} · #${escapeHtml(u.public_id)}</div>
+                        </div>
+                        <span class="admin-notif-pill">🪙 ${u.coins || 0}</span>
+                    </div>
+                `).join("");
+            })
+            .catch(() => {});
+    }, 220);
+};
+
+window.selectAdminGiftUser = function (userId, displayName, username, coinsNow) {
+    const uidEl = document.getElementById("admin-gift-selected-uid");
+    const badgeEl = document.getElementById("admin-gift-selected-badge");
+    const resEl = document.getElementById("admin-gift-search-results");
+    if (uidEl) uidEl.value = String(userId);
+    if (badgeEl) {
+        badgeEl.style.display = "block";
+        badgeEl.textContent = `✅ Seçildi: ${displayName} (@${username}) — Hazırkı balans: ${coinsNow} Coin`;
+    }
+    if (resEl) resEl.innerHTML = "";
+};
+
+window.sendAdminGiftFromMap = function () {
+    const uid = parseInt(document.getElementById("admin-gift-selected-uid")?.value || "0", 10);
+    const identifier = (document.getElementById("admin-gift-user-search")?.value || "").trim();
+    const amount = parseInt(document.getElementById("admin-map-gift-amount")?.value || "0", 10);
+    const note = (document.getElementById("admin-map-gift-note")?.value || "").trim();
+
+    if (!uid && !identifier) {
+        showTopNotification("Əvvəlcə istifadəçi seçin və ya adını yazın.", "error");
+        return;
+    }
+    if (!amount || amount < 1) {
+        showTopNotification("Düzgün coin miqdarı daxil edin.", "error");
+        return;
+    }
+
+    fetch("/locations/admin-api/gift-coins/", {
+        method: "POST",
+        headers: {
+            "X-CSRFToken": getCookie("csrftoken"),
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+            user_id: uid || null,
+            identifier: uid ? "" : identifier,
+            amount,
+            note,
+        }),
+    })
+        .then(r => r.json())
+        .then(data => {
+            if (data.status === "ok") {
+                showTopNotification(data.message);
+                const noteEl = document.getElementById("admin-map-gift-note");
+                if (noteEl) noteEl.value = "";
+                const badgeEl = document.getElementById("admin-gift-selected-badge");
+                if (badgeEl && data.recipient) {
+                    badgeEl.style.display = "block";
+                    badgeEl.textContent = `✅ ${data.recipient.display_name} (@${data.recipient.username}) — Yeni balans: ${data.new_balance} Coin`;
+                }
+            } else {
+                showTopNotification(data.message || "Göndərilmədi!", "error");
+            }
+        })
+        .catch(() => showTopNotification("Server xətası!", "error"));
 };
 
 window.onAdminNotifTargetChange = function () {

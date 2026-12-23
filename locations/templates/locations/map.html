@@ -479,8 +479,9 @@
             </button>
         </div>
         <div class="quest-tabs" style="margin-bottom:12px;">
-            <button type="button" class="quest-tab-btn active" id="admin-tab-broadcast" onclick="switchAdminNotifTab('broadcast')">📢 Anlıq Yayım</button>
-            <button type="button" class="quest-tab-btn" id="admin-tab-autorules" onclick="switchAdminNotifTab('autorules')">⚙️ Avtomatik Qaydalar</button>
+            <button type="button" class="quest-tab-btn active" id="admin-tab-broadcast" onclick="switchAdminNotifTab('broadcast')">📢 Yayım</button>
+            <button type="button" class="quest-tab-btn" id="admin-tab-autorules" onclick="switchAdminNotifTab('autorules')">⚙️ Qaydalar</button>
+            <button type="button" class="quest-tab-btn" id="admin-tab-gift" onclick="switchAdminNotifTab('gift')">🎁 Hədiyyə Coin</button>
         </div>
 
         <!-- Tab 1: Anlıq Bölgesel Bildiriş Göndər -->
@@ -587,6 +588,34 @@
                 <p style="text-align:center; color:var(--text-muted); font-size:12.5px;">Yüklənir...</p>
             </div>
         </div>
+
+        <!-- Tab 3: İstifadəçiyə Hədiyyə Coin Göndər -->
+        <div id="admin-notif-gift-pane" style="display:none;">
+            <div style="font-size:12px; color:var(--text-secondary); margin-bottom:10px; line-height:1.45;">
+                İstənilən istifadəçini axtarıb balansına birbaşa <strong>Hədiyyə Coin</strong> göndər. İstifadəçiyə hədiyyə bildirişi də avtomatik gedəcək.
+            </div>
+            <div class="admin-notif-form">
+                <label class="admin-field-label">İstifadəçi axtar (ad, @username və ya #GQ-ID)</label>
+                <input type="text" id="admin-gift-user-search" class="form-control" placeholder="Məs: ali və ya GQ-123456" oninput="adminSearchGiftUsers(this.value)">
+                <div id="admin-gift-search-results" class="admin-notif-list" style="max-height:150px; overflow-y:auto;"></div>
+                <input type="hidden" id="admin-gift-selected-uid" value="">
+                <div id="admin-gift-selected-badge" style="display:none; padding:6px 10px; border-radius:8px; background:rgba(212,162,89,0.14); color:var(--primary); font-size:12.5px; font-weight:600;"></div>
+
+                <label class="admin-field-label">Coin Miqdarı</label>
+                <div class="admin-template-chips" style="margin-bottom:2px;">
+                    <button type="button" class="admin-tpl-chip" onclick="document.getElementById('admin-map-gift-amount').value=25">+25</button>
+                    <button type="button" class="admin-tpl-chip" onclick="document.getElementById('admin-map-gift-amount').value=50">+50</button>
+                    <button type="button" class="admin-tpl-chip" onclick="document.getElementById('admin-map-gift-amount').value=100">+100</button>
+                    <button type="button" class="admin-tpl-chip" onclick="document.getElementById('admin-map-gift-amount').value=500">+500</button>
+                </div>
+                <input type="number" id="admin-map-gift-amount" class="form-control" value="50" min="1" max="100000" placeholder="Məs: 50">
+
+                <label class="admin-field-label">Hədiyyə Mesajı (istəyə bağlı)</label>
+                <input type="text" id="admin-map-gift-note" class="form-control" placeholder="Məs: Təbriklər! Aktiv istifadəçi mükafatı">
+
+                <button type="button" class="btn btn-primary" style="background:var(--primary); color:#141415;" onclick="sendAdminGiftFromMap()">🎁 Hədiyyə Coin Göndər</button>
+            </div>
+        </div>
     </div>
     {% endif %}
 
@@ -662,7 +691,7 @@
         const defaultAvatarUrl = "{% static 'locations/maps-and-flags.png' %}";
         let shareLiveLocation = {{ user_share_live_location|yesno:"true,false" }};
     </script>
-    <script src="{% static 'locations/map.js' %}?v=nav25"></script>
+    <script src="{% static 'locations/map.js' %}?v=nav26"></script>
     <script src="{% static 'locations/offline_xankendi.js' %}?v=nav22"></script>
     <script
         src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places,geometry,routes,marker&callback=initMap"

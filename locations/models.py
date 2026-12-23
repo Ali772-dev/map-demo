@@ -359,11 +359,13 @@ class PushNotification(models.Model):
         ('all', 'Bütün İstifadəçilər'),
         ('region', 'Şəhər / Bölgə'),
         ('spot', 'Seçilmiş Məkan Ətrafı'),
+        ('user', 'Xüsusi İstifadəçi'),
     ]
 
     title = models.CharField(max_length=120, verbose_name="Başlıq")
     body = models.TextField(verbose_name="Mesaj")
     target_type = models.CharField(max_length=20, choices=TARGET_CHOICES, default='region', verbose_name="Hədəf Növü")
+    target_user = models.ForeignKey(User, null=True, blank=True, on_delete=models.CASCADE, related_name='personal_push_notifications', verbose_name="Hədəf İstifadəçi")
     region_name = models.CharField(max_length=80, blank=True, verbose_name="Bölgə Adı")
     target_spot = models.ForeignKey(Coin, null=True, blank=True, on_delete=models.SET_NULL, related_name='push_notifications', verbose_name="Hədəf Məkan")
     target_lat = models.FloatField(null=True, blank=True, verbose_name="Enlik (Lat)")

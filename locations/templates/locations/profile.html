@@ -634,6 +634,29 @@
                     <a href="/admin/auth/user/{{ profile_user.id }}/change/" class="inv-btn" style="display:inline-flex; align-items:center; text-decoration:none;">⚙️ Django Admin</a>
                 </div>
             </div>
+
+            <!-- Admin: Hədiyyə Coin Göndər -->
+            <div style="margin-top:14px; padding-top:14px; border-top:1px solid rgba(255,255,255,0.08);">
+                <div style="font-size:13px; font-weight:600; color:var(--gq-accent, #d4a259); margin-bottom:8px;">
+                    🎁 {{ profile.display_name }} istifadəçisinə Hədiyyə Coin Göndər
+                </div>
+                <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+                    <button type="button" class="inv-btn" onclick="document.getElementById('admin-gift-amount').value=25">+25</button>
+                    <button type="button" class="inv-btn" onclick="document.getElementById('admin-gift-amount').value=50">+50</button>
+                    <button type="button" class="inv-btn" onclick="document.getElementById('admin-gift-amount').value=100">+100</button>
+                    <button type="button" class="inv-btn" onclick="document.getElementById('admin-gift-amount').value=500">+500</button>
+                </div>
+                <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+                    <input type="number" id="admin-gift-amount" value="50" min="1" max="100000" placeholder="Coin miqdarı"
+                           style="width:120px; padding:8px 10px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:#141415; color:#ededed; font-size:13px;">
+                    <input type="text" id="admin-gift-note" placeholder="Qısa mesaj (məs: Aktiv istifadəçi bonusu)"
+                           style="flex:1; min-width:180px; padding:8px 10px; border-radius:8px; border:1px solid rgba(255,255,255,0.14); background:#141415; color:#ededed; font-size:13px;">
+                    <button type="button" class="inv-btn active" onclick="adminSendGiftCoins({{ profile_user.id }})"
+                            style="background:var(--gq-accent, #d4a259); color:#141415; border-color:transparent; font-weight:600;">
+                        🎁 Göndər
+                    </button>
+                </div>
+            </div>
         </section>
         {% endif %}
 
@@ -1100,6 +1123,36 @@
                         showToast(data.message);
                     }
                 });
+        }
+
+        function adminSendGiftCoins(userId) {
+            const amountEl = document.getElementById("admin-gift-amount");
+            const noteEl = document.getElementById("admin-gift-note");
+            const amount = parseInt(amountEl ? amountEl.value : "0", 10);
+            const note = (noteEl ? noteEl.value : "").trim();
+            if (!amount || amount < 1) {
+                showToast("Düzgün coin miqdarı daxil edin.");
+                return;
+            }
+            fetch("/locations/admin-api/gift-coins/", {
+                method: "POST",
+                headers: {
+                    "X-CSRFToken": getCookie("csrftoken"),
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({ user_id: userId, amount, note }),
+            })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.status === "ok") {
+                        showToast(data.message);
+                        if (noteEl) noteEl.value = "";
+                        setTimeout(() => window.location.reload(), 700);
+                    } else {
+                        showToast(data.message || "Xəta baş verdi!");
+                    }
+                })
+                .catch(() => showToast("Server xətası!"));
         }
 
         function switchProfileTab(tabName) {

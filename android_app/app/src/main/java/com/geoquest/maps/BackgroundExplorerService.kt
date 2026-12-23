@@ -38,7 +38,7 @@ class BackgroundExplorerService : Service(), LocationListener {
         const val KEY_PENDING_VISITS = "pending_visits_json"
         const val KEY_ENABLED = "bg_explorer_enabled"
 
-        const val CHANNEL_BG = "geoquest_bg_explorer_v2"
+        const val CHANNEL_BG = "geoquest_bg_explorer_v3"
         const val CHANNEL_REWARD = "geoquest_coin_rewards"
         const val NOTIF_ID_BG = 7101
 
@@ -80,14 +80,13 @@ class BackgroundExplorerService : Service(), LocationListener {
 
         try {
             val notif = buildSilentOngoingNotification()
-            if (!isRunning) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    startForeground(NOTIF_ID_BG, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
-                } else {
-                    startForeground(NOTIF_ID_BG, notif)
-                }
-                isRunning = true
+            // Android 12+ qaydası: hər startForegroundService çağırışında startForeground mütləq çağırılmalıdır!
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIF_ID_BG, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+            } else {
+                startForeground(NOTIF_ID_BG, notif)
             }
+            isRunning = true
             startLowPowerLocationUpdates()
             // Əgər əvvəlcədən yığılıb qalmış offline ziyarət varsa, internet varsa dərhal göndər
             ioExecutor.execute { flushPendingVisitsDirect() }
@@ -106,12 +105,13 @@ class BackgroundExplorerService : Service(), LocationListener {
             val bgChannel = NotificationChannel(
                 CHANNEL_BG,
                 "Arxa Plan Avtomatik Kəşf",
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
                 description = "Tətbiq tamamilə bağlansa belə yaxınlıqdakı məkanları səssiz izləyir"
                 setShowBadge(false)
                 setSound(null, null)
                 enableVibration(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
             nm.createNotificationChannel(bgChannel)
 
@@ -153,15 +153,16 @@ class BackgroundExplorerService : Service(), LocationListener {
         }
 
         return NotificationCompat.Builder(this, CHANNEL_BG)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("GeoQuest Arxa Plan Kəşfi Aktivdir")
+            .setSmallIcon(R.drawable.ic_nav_straight)
+            .setContentTitle("GeoQuest arxa planda işləyir")
             .setContentText(statusText)
             .setContentIntent(openPending)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setSilent(true)
             .setShowWhen(false)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .addAction(0, "Dayandır", stopPending)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .addAction(0, "Devrə xarici burax", stopPending)
             .build()
     }
 

@@ -2967,12 +2967,12 @@ def service_worker_view(request):
 # -----------------------------
 # Android Tətbiq Versiya Yoxlaması (Avtomatik Yeniləmə Bildirişi)
 # -----------------------------
-LATEST_APK_VERSION_CODE = 13
-LATEST_APK_VERSION_NAME = "1.8.2"
+LATEST_APK_VERSION_CODE = 14
+LATEST_APK_VERSION_NAME = "1.8.3"
 LATEST_APK_CHANGELOG = (
-    "• Tətbiq tamamilə bağlansa belə (swipe/kill) arxa planda fasiləsiz kəşf və coin bildirişi\n"
-    "• Saxta GPS (Fake GPS) qoruması\n"
-    "• Pil məhdudiyyəti istisnası və telefon yenidən başladıqda avtomatik davam etmə"
+    "• Arxa plan servisinin 5 saniyə sonra dayanma xətası tam düzəldildi\n"
+    "• Yuxarı bildirimdə 'GeoQuest arxa planda işləyir' + 'Devrə xarici burax' düyməsi\n"
+    "• Saxta GPS qoruması və avtomatik coin bildirişləri"
 )
 
 

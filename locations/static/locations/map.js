@@ -200,13 +200,20 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") closeAllModals();
 });
 
-window.openLeaderboard = function () {
+window.openLeaderboard = function (city = "all") {
     toggleModal("leaderboardModal", "leaderboardOverlay");
+    loadLeaderboardByCity(city);
+};
+
+window.loadLeaderboardByCity = function (city = "all") {
+    document.querySelectorAll(".lb-city-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.getAttribute("data-lb-city") === city);
+    });
     const listEl = document.getElementById("leaderboard-list");
     if (!listEl) return;
     listEl.innerHTML = `<p style="text-align:center; color:#64748b; font-size:13px;">Yüklənir...</p>`;
 
-    fetch("/locations/leaderboard/")
+    fetch(`/locations/leaderboard/?city=${encodeURIComponent(city)}`)
         .then(res => res.json())
         .then(data => {
             const rows = data.leaderboard || [];
@@ -4377,3 +4384,111 @@ document.addEventListener("DOMContentLoaded", () => {
         : (localStorage.getItem("gq_lang") || "az");
     applyUiLanguage(initialLang);
 });
+
+
+// ================================
+// HAZIR TURİST ROTALARI (ÇOXLU DURAKLI TURLAR)
+// ================================
+let cachedToursList = [];
+
+window.switchExplorerTab = function (tab) {
+    const spotsPane = document.getElementById("explorer-spots-pane");
+    const toursPane = document.getElementById("explorer-tours-pane");
+    const sBtn = document.getElementById("exp-tab-spots");
+    const tBtn = document.getElementById("exp-tab-tours");
+    if (!spotsPane || !toursPane) return;
+
+    const isTours = tab === "tours";
+    spotsPane.style.display = isTours ? "none" : "block";
+    toursPane.style.display = isTours ? "block" : "none";
+    if (sBtn) sBtn.classList.toggle("active", !isTours);
+    if (tBtn) tBtn.classList.toggle("active", isTours);
+    if (isTours) loadGuidedTours();
+};
+
+function loadGuidedTours() {
+    const listEl = document.getElementById("explorer-tours-list");
+    if (!listEl) return;
+    listEl.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px;">Yüklənir...</p>`;
+    fetch("/locations/tours/")
+        .then(r => r.json())
+        .then(data => {
+            cachedToursList = data.tours || [];
+            if (!cachedToursList.length) {
+                listEl.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px;">Hazır tur yoxdur.</p>`;
+                return;
+            }
+            listEl.innerHTML = cachedToursList.map(tour => {
+                const pct = tour.total_count > 0 ? Math.round((tour.done_count / tour.total_count) * 100) : 0;
+                const stopsHtml = (tour.stops || []).map((st, idx) =>
+                    `<span style="font-size:11px; padding:2px 7px; border-radius:6px; background:${st.visited ? "rgba(76,195,138,0.16)" : "rgba(255,255,255,0.06)"}; color:${st.visited ? "#4cc38a" : "var(--text-secondary)"};">${idx + 1}. ${escapeHtml(st.name)}</span>`
+                ).join("");
+                let actionBtn = `<button type="button" class="btn btn-primary" style="height:34px; font-size:12.5px; background:var(--primary); color:#141415;" onclick="startGuidedTour(${tour.id})">Turu başlat</button>`;
+                if (tour.can_claim) {
+                    actionBtn = `<button type="button" class="btn btn-primary" style="height:34px; font-size:12.5px; background:#10b981; color:#0b1210;" onclick="claimGuidedTour(${tour.id})">+${tour.bonus_coins} Bonusu al</button>`;
+                } else if (tour.claimed) {
+                    actionBtn = `<span class="admin-notif-pill paused">Tamamlandı</span>`;
+                }
+                return `
+                    <div class="admin-notif-item" style="padding:12px;">
+                        <div class="admin-notif-item-top">
+                            <div>
+                                <div class="admin-notif-item-title">${escapeHtml(tour.name)}</div>
+                                <div style="font-size:11px; color:var(--text-muted);">${escapeHtml(tour.city_label)} · ${tour.done_count}/${tour.total_count} durak</div>
+                            </div>
+                            <span class="admin-notif-pill">+${tour.bonus_coins} Coin</span>
+                        </div>
+                        <div class="admin-notif-item-body">${escapeHtml(tour.description)}</div>
+                        <div style="display:flex; flex-wrap:wrap; gap:5px; margin-bottom:10px;">${stopsHtml}</div>
+                        <div class="explorer-bar-track" style="margin-bottom:10px;">
+                            <div class="explorer-bar-fill" style="width:${pct}%;"></div>
+                        </div>
+                        <div style="display:flex; justify-content:flex-end;">${actionBtn}</div>
+                    </div>
+                `;
+            }).join("");
+        })
+        .catch(() => {
+            listEl.innerHTML = `<p style="text-align:center; color:#f87171; font-size:13px;">Yüklənmədi.</p>`;
+        });
+}
+
+window.startGuidedTour = function (tourId) {
+    const tour = cachedToursList.find(t => t.id === tourId);
+    if (!tour || !tour.stops || !tour.stops.length) return;
+    closeAllModals();
+
+    const stops = tour.stops;
+    const finalStop = stops[stops.length - 1];
+    const intermediate = stops.slice(0, -1).map(s => ({ lat: s.lat, lng: s.lng, name: s.name }));
+
+    const userPos = (typeof userMarker !== "undefined" && userMarker) ? getMarkerLatLng(userMarker) : null;
+    if (userPos && typeof showRoute === "function") {
+        if (typeof routeWaypoints !== "undefined") {
+            routeWaypoints = intermediate;
+        }
+        showRoute(userPos, { lat: finalStop.lat, lng: finalStop.lng }, { name: `${tour.name} — ${finalStop.name}` });
+    } else if (map) {
+        map.panTo({ lat: stops[0].lat, lng: stops[0].lng });
+        map.setZoom(14);
+        showTopNotification(`${tour.name}: ${stops.length} durak xəritədə göstərildi.`, "info");
+    }
+};
+
+window.claimGuidedTour = function (tourId) {
+    fetch(`/locations/tours/${tourId}/claim/`, {
+        method: "POST",
+        headers: { "X-CSRFToken": getCookie("csrftoken") },
+    })
+        .then(r => r.json())
+        .then(data => {
+            if (data.status === "ok") {
+                showTopNotification(data.message);
+                updateWalletUI(data.new_balance, data.total_earned);
+                loadGuidedTours();
+            } else {
+                showTopNotification(data.message || "Xəta baş verdi.", "error");
+            }
+        })
+        .catch(() => showTopNotification("Server xətası.", "error"));
+};

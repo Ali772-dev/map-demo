@@ -35,6 +35,10 @@ urlpatterns = [
     path('shop/', views.shop_data_view, name='shop_data'),
     path('shop/buy/<int:item_id>/', views.buy_shop_item_view, name='buy_shop_item'),
     path('shop/equip/', views.equip_shop_item_view, name='equip_shop_item'),
+    path('coupons/buy/<int:coupon_id>/', views.buy_coupon_view, name='buy_coupon'),
+    path('coupons/redeem/', views.redeem_coupon_view, name='redeem_coupon'),
+    path('tours/', views.tours_list_view, name='tours_list'),
+    path('tours/<int:route_id>/claim/', views.claim_tour_view, name='claim_tour'),
 
     # Mükafat, Liderlik, Tapşırıqlar, Dostluq və Canlı Konum
     path('reward-arrival/', views.reward_arrival_view, name='reward_arrival'),

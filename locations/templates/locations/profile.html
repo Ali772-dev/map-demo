@@ -691,6 +691,10 @@
                 <div class="stat-label">Tamamlanan tapşırıq</div>
                 <div class="stat-val">{{ completed_quests_count }}</div>
             </div>
+            <div class="stat-card">
+                <div class="stat-label">Günlük seri</div>
+                <div class="stat-val accent">{{ profile.streak_days }}<span class="unit">gün</span></div>
+            </div>
         </section>
 
         {% if is_owner %}
@@ -730,6 +734,25 @@
 
         <!-- Sekmə 1: Dostlar & Dostluq İstəkləri -->
         <div class="profile-tab-pane active" data-profile-pane="friends">
+        <section class="panel" style="margin-bottom:14px;">
+            <div class="panel-header">
+                <h3 style="display:inline-flex; align-items:center; gap:7px;">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><line x1="19" y1="8" x2="19" y2="14"></line><line x1="22" y1="11" x2="16" y2="11"></line></svg>
+                    <span>Dostunu dəvət et (+50 Coin)</span>
+                </h3>
+                <span class="panel-note">Dəvət edilən: <strong>{{ referral_count }}</strong></span>
+            </div>
+            <p style="font-size:13px; color:var(--gq-text-secondary); margin:0 0 12px; line-height:1.5;">
+                Dostun bu dəvət linki və ya kodla qeydiyyatdan keçib ilk məkanını ziyarət etdikdə hər ikiniz <strong>+50 Coin</strong> qazanırsınız.
+            </p>
+            <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+                <span class="gq-mono" style="padding:8px 12px; border-radius:8px; background:var(--gq-deep); border:1px solid var(--gq-border); font-size:13px; color:var(--gq-accent); font-weight:600;">{{ profile.public_id }}</span>
+                <button type="button" class="inv-btn active" onclick="copyReferralLink('{{ profile.public_id }}')" style="display:inline-flex; align-items:center; gap:6px; height:36px; padding:0 14px;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                    <span>Dəvət linkini kopyala</span>
+                </button>
+            </div>
+        </section>
         <section class="panel">
             <div class="panel-header">
                 <h3>Dostlar ({{ friends_profiles|length }})</h3>
@@ -1226,6 +1249,15 @@
                     if (btn) btn.disabled = false;
                     showToast("Server xətası baş verdi.");
                 });
+        }
+
+        function copyReferralLink(code) {
+            const url = `${window.location.origin}/locations/register/?ref=${encodeURIComponent(code)}`;
+            if (navigator.clipboard) {
+                navigator.clipboard.writeText(url).then(() => showToast("Dəvət linki kopyalandı."));
+            } else {
+                showToast(url);
+            }
         }
 
         function copyProfileId(pid) {

@@ -264,6 +264,10 @@
                     <label for="password2">Şifrəni təsdiqlə</label>
                     <input id="password2" type="password" name="password2" placeholder="••••••••" minlength="8" required>
                 </div>
+                <div class="field">
+                    <label for="referral_code">Dəvət kodu (istəyə bağlı — ilk ziyarətdə +50 Coin)</label>
+                    <input id="referral_code" type="text" name="referral_code" value="{{ prefill_ref|default:'' }}" placeholder="GQ-123456">
+                </div>
                 <button type="submit" class="submit-btn">Qeydiyyatdan keç</button>
             </form>
 

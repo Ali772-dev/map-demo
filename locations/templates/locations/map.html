@@ -342,6 +342,12 @@
                 <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
             </button>
         </div>
+        <div class="quest-tabs" style="margin-bottom:10px; flex-wrap:wrap;">
+            <button type="button" class="quest-tab-btn lb-city-btn active" data-lb-city="all" onclick="loadLeaderboardByCity('all')">Hamısı</button>
+            <button type="button" class="quest-tab-btn lb-city-btn" data-lb-city="xankendi" onclick="loadLeaderboardByCity('xankendi')">Xankəndi</button>
+            <button type="button" class="quest-tab-btn lb-city-btn" data-lb-city="manavgat" onclick="loadLeaderboardByCity('manavgat')">Manavgat</button>
+            <button type="button" class="quest-tab-btn lb-city-btn" data-lb-city="baki" onclick="loadLeaderboardByCity('baki')">Bakı</button>
+        </div>
         <div id="leaderboard-list" class="leaderboard-list">
             <p style="text-align:center; color:var(--text-muted); font-size:13px;">Yüklənir...</p>
         </div>
@@ -356,18 +362,29 @@
                 <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
             </button>
         </div>
-        <div class="explorer-progress-card">
-            <div class="explorer-progress-top">
-                <strong id="explorer-progress-text">0 / 0 məkan kəşf edildi</strong>
-                <span id="explorer-rank-badge" class="explorer-rank-badge">Yeni turist</span>
+        <div class="quest-tabs" style="margin-bottom:12px;">
+            <button type="button" class="quest-tab-btn active" id="exp-tab-spots" onclick="switchExplorerTab('spots')">Məkanlar</button>
+            <button type="button" class="quest-tab-btn" id="exp-tab-tours" onclick="switchExplorerTab('tours')">Hazır Turlar</button>
+        </div>
+        <div id="explorer-spots-pane">
+            <div class="explorer-progress-card">
+                <div class="explorer-progress-top">
+                    <strong id="explorer-progress-text">0 / 0 məkan kəşf edildi</strong>
+                    <span id="explorer-rank-badge" class="explorer-rank-badge">Yeni turist</span>
+                </div>
+                <div style="font-size:12px; color:var(--text-secondary);">Tarixi yerləri və restoranları ziyarət edərək coin toplayın</div>
+                <div class="explorer-bar-track">
+                    <div id="explorer-bar-fill" class="explorer-bar-fill" style="width:0%;"></div>
+                </div>
             </div>
-            <div style="font-size:12px; color:var(--text-secondary);">Tarixi yerləri və restoranları ziyarət edərək coin toplayın</div>
-            <div class="explorer-bar-track">
-                <div id="explorer-bar-fill" class="explorer-bar-fill" style="width:0%;"></div>
+            <div id="explorer-spots-list" class="explorer-spots-list">
+                <p style="text-align:center; color:var(--text-muted); font-size:13px;">Məkanlar yüklənir...</p>
             </div>
         </div>
-        <div id="explorer-spots-list" class="explorer-spots-list">
-            <p style="text-align:center; color:var(--text-muted); font-size:13px;">Məkanlar yüklənir...</p>
+        <div id="explorer-tours-pane" style="display:none;">
+            <div id="explorer-tours-list" class="explorer-spots-list">
+                <p style="text-align:center; color:var(--text-muted); font-size:13px;">Yüklənir...</p>
+            </div>
         </div>
     </div>
 
@@ -724,8 +741,8 @@
         let shareLiveLocation = {{ user_share_live_location|yesno:"true,false" }};
         let currentAppLang = "{{ user_language|default:'az'|escapejs }}";
     </script>
-    <script src="{% static 'locations/i18n.js' %}?v=2"></script>
-    <script src="{% static 'locations/map.js' %}?v=nav29"></script>
+    <script src="{% static 'locations/i18n.js' %}?v=3"></script>
+    <script src="{% static 'locations/map.js' %}?v=nav30"></script>
     <script src="{% static 'locations/offline_xankendi.js' %}?v=nav22"></script>
     <script
         src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places,geometry,routes,marker&callback=initMap"

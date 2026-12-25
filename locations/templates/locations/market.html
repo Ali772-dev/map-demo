@@ -249,7 +249,8 @@
         </section>
 
         <div class="tabs" role="tablist" aria-label="Mağaza kateqoriyaları">
-            <button type="button" class="tab-btn active" data-tab="backgrounds" onclick="switchTab('backgrounds')">Arxa planlar</button>
+            <button type="button" class="tab-btn active" data-tab="coupons" onclick="switchTab('coupons')">Kuponlar</button>
+            <button type="button" class="tab-btn" data-tab="backgrounds" onclick="switchTab('backgrounds')">Arxa planlar</button>
             <button type="button" class="tab-btn" data-tab="themes" onclick="switchTab('themes')">Temalar</button>
             <button type="button" class="tab-btn" data-tab="frames" onclick="switchTab('frames')">Çərçivələr</button>
             <button type="button" class="tab-btn" data-tab="purchases" onclick="switchTab('purchases')">Tarixçə</button>
@@ -264,7 +265,7 @@
 
     <script>
         let shopData = null;
-        let activeTab = "backgrounds";
+        let activeTab = "coupons";
 
         const THEME_SWATCHES = {
             midnight: "linear-gradient(135deg, #0f172a, #4f46e5)",
@@ -319,6 +320,56 @@
         function renderTab() {
             const box = document.getElementById("market-content");
             if (!shopData) return;
+
+            if (activeTab === "coupons") {
+                const coupons = shopData.coupons || [];
+                const mine = shopData.my_coupons || [];
+                let html = "";
+
+                if (mine.length) {
+                    html += `<div style="margin-bottom:20px;">
+                        <div style="font-size:12px; font-weight:600; color:var(--gq-text-muted); text-transform:uppercase; letter-spacing:0.05em; margin-bottom:10px;">Mənim kuponlarım</div>
+                        <div class="history-list">
+                            ${mine.map(uc => `
+                                <div class="history-row" style="flex-wrap:wrap; gap:10px;">
+                                    <div>
+                                        <div style="font-weight:600; font-size:14px; color:var(--gq-text);">${esc(uc.partner_name)} — ${esc(uc.title)}</div>
+                                        <div style="font-size:12px; color:var(--gq-text-muted); margin-top:2px;">Kassa kodu: <strong class="gq-mono" style="color:var(--gq-accent); font-size:13.5px; letter-spacing:0.06em;">${esc(uc.redeem_code)}</strong> &middot; ${esc(uc.purchased_at)}</div>
+                                    </div>
+                                    <div>
+                                        ${uc.is_used
+                                            ? `<span class="price-tag" style="opacity:0.6;">İstifadə olunub</span>`
+                                            : `<button type="button" class="action-btn equip" onclick="redeemCoupon('${esc(uc.redeem_code)}')">Kassada təsdiqlə</button>`
+                                        }
+                                    </div>
+                                </div>
+                            `).join("")}
+                        </div>
+                    </div>`;
+                }
+
+                if (!coupons.length) {
+                    html += `<div class="card" style="text-align:center; padding:40px; color:var(--gq-text-secondary);">Hazırda aktiv tərəfdaş kuponu yoxdur.</div>`;
+                } else {
+                    html += `<div class="grid">${coupons.map(c => `
+                        <div class="card">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                                <span style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--gq-accent); font-weight:600;">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"></path><path d="M13 5v2"></path><path d="M13 17v2"></path><path d="M13 11v2"></path></svg>
+                                    ${esc(c.city_label)}
+                                </span>
+                                <span class="price-tag">${c.price} Coin</span>
+                            </div>
+                            <div style="font-weight:600; font-size:15px; color:var(--gq-text); margin-bottom:4px;">${esc(c.title)}</div>
+                            <div style="font-size:12.5px; color:var(--gq-accent); margin-bottom:6px;">${esc(c.partner_name)}</div>
+                            <p style="font-size:12.5px; color:var(--gq-text-secondary); margin:0 0 14px; line-height:1.45;">${esc(c.description)}</p>
+                            <button type="button" class="action-btn buy" onclick="buyCoupon(${c.id})">Kupon al (${c.price} Coin)</button>
+                        </div>
+                    `).join("")}</div>`;
+                }
+                box.innerHTML = html;
+                return;
+            }
 
             if (activeTab === "purchases") {
                 const list = shopData.purchases || [];
@@ -390,6 +441,45 @@
                     </div>
                 `;
             }).join("")}</div>`;
+        }
+
+        function buyCoupon(couponId) {
+            fetch(`/locations/coupons/buy/${couponId}/`, {
+                method: "POST",
+                headers: { "X-CSRFToken": getCookie("csrftoken") },
+            })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.status === "ok") {
+                        showToast(data.message);
+                        loadShop();
+                    } else {
+                        showToast(data.message || "Xəta baş verdi.", true);
+                    }
+                })
+                .catch(() => showToast("Server xətası.", true));
+        }
+
+        function redeemCoupon(code) {
+            if (!confirm(`Kuponu (${code}) kassada istifadə olunmuş kimi təsdiqləmək istəyirsiniz?`)) return;
+            fetch("/locations/coupons/redeem/", {
+                method: "POST",
+                headers: {
+                    "X-CSRFToken": getCookie("csrftoken"),
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({ redeem_code: code }),
+            })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.status === "ok") {
+                        showToast(data.message);
+                        loadShop();
+                    } else {
+                        showToast(data.message || "Təsdiqlənmədi.", true);
+                    }
+                })
+                .catch(() => showToast("Server xətası.", true));
         }
 
         function buyFrame(frameId) {

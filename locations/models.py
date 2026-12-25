@@ -167,6 +167,11 @@ class Profile(models.Model):
     longitude = models.FloatField(null=True, blank=True)
     share_live_location = models.BooleanField(default=False, verbose_name="Canlı Konumu Dostlarla Paylaş")
     language = models.CharField(max_length=5, choices=LANGUAGE_CHOICES, default='az', verbose_name="Dil")
+    streak_days = models.PositiveIntegerField(default=0, verbose_name="Günlük Seri")
+    best_streak = models.PositiveIntegerField(default=0, verbose_name="Ən Yaxşı Seri")
+    last_streak_date = models.DateField(null=True, blank=True, verbose_name="Son Seri Tarixi")
+    referred_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='referrals', verbose_name="Dəvət Edən")
+    referral_rewarded = models.BooleanField(default=False, verbose_name="Dəvət Mükafatı Verildi")
 
     def save(self, *args, **kwargs):
         if not self.public_id:
@@ -455,4 +460,90 @@ class UserReport(models.Model):
 
     def __str__(self):
         return f"[{self.get_category_display()}] {self.user.username} ({self.get_status_display()})"
+
+
+# -----------------------------
+# Restoran / Partner Endirim Kuponları (QR / 4 Rəqəmli Kod)
+# -----------------------------
+class PartnerCoupon(models.Model):
+    CITY_CHOICES = [
+        ('all', 'Hamısı'),
+        ('xankendi', 'Xankəndi'),
+        ('manavgat', 'Antalya - Manavgat'),
+        ('baki', 'Bakı'),
+    ]
+
+    code = models.SlugField(max_length=60, unique=True)
+    partner_name = models.CharField(max_length=120, verbose_name="Məkan / Partner Adı")
+    city = models.CharField(max_length=20, choices=CITY_CHOICES, default='all', verbose_name="Şəhər")
+    title = models.CharField(max_length=140, verbose_name="Kupon Başlığı")
+    description = models.CharField(max_length=255, blank=True, verbose_name="Təsvir")
+    price_coins = models.PositiveIntegerField(default=80, verbose_name="Qiymət (Coin)")
+    spot = models.ForeignKey(Coin, null=True, blank=True, on_delete=models.SET_NULL, related_name='partner_coupons')
+    is_active = models.BooleanField(default=True, verbose_name="Aktiv")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['price_coins', 'id']
+        verbose_name = "Partner Kuponu"
+        verbose_name_plural = "Partner Kuponları"
+
+    def __str__(self):
+        return f"{self.partner_name} — {self.title} ({self.price_coins} Coin)"
+
+
+class UserCoupon(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='user_coupons')
+    coupon = models.ForeignKey(PartnerCoupon, on_delete=models.CASCADE, related_name='redemptions')
+    redeem_code = models.CharField(max_length=16, unique=True, verbose_name="Kassa Kodu")
+    is_used = models.BooleanField(default=False, verbose_name="İstifadə olunub")
+    purchased_at = models.DateTimeField(auto_now_add=True)
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-purchased_at']
+        verbose_name = "İstifadəçi Kuponu"
+        verbose_name_plural = "İstifadəçi Kuponları"
+
+    def __str__(self):
+        return f"{self.user.username} — {self.redeem_code} ({'İstifadə olunub' if self.is_used else 'Aktiv'})"
+
+
+# -----------------------------
+# Hazır Turist Rotaları (Çoxlu Duraklı Ödüllü Turlar)
+# -----------------------------
+class TourRoute(models.Model):
+    CITY_CHOICES = [
+        ('manavgat', 'Antalya - Manavgat'),
+        ('xankendi', 'Xankəndi'),
+        ('baki', 'Bakı'),
+    ]
+
+    code = models.SlugField(max_length=60, unique=True)
+    name = models.CharField(max_length=140, verbose_name="Tur Adı")
+    city = models.CharField(max_length=20, choices=CITY_CHOICES, default='manavgat', verbose_name="Şəhər")
+    description = models.CharField(max_length=255, blank=True, verbose_name="Təsvir")
+    spots = models.ManyToManyField(Coin, blank=True, related_name='tour_routes', verbose_name="Duraklar")
+    bonus_coins = models.PositiveIntegerField(default=100, verbose_name="Bonus Coin")
+    is_active = models.BooleanField(default=True, verbose_name="Aktiv")
+
+    class Meta:
+        ordering = ['id']
+        verbose_name = "Turist Rotası"
+        verbose_name_plural = "Turist Rotaları"
+
+    def __str__(self):
+        return f"{self.name} (+{self.bonus_coins} Coin)"
+
+
+class TourRouteClaim(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='tour_claims')
+    route = models.ForeignKey(TourRoute, on_delete=models.CASCADE, related_name='claims')
+    claimed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('user', 'route')
+        verbose_name = "Tamamlanan Tur"
+        verbose_name_plural = "Tamamlanan Turlar"
+
 

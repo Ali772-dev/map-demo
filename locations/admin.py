@@ -21,6 +21,10 @@ from .models import (
     NotificationDelivery,
     AutoGeoRule,
     UserReport,
+    PartnerCoupon,
+    UserCoupon,
+    TourRoute,
+    TourRouteClaim,
 )
 
 
@@ -138,3 +142,27 @@ class UserReportAdmin(admin.ModelAdmin):
     list_display = ('user', 'category', 'subject', 'reported_user', 'status', 'created_at')
     list_filter = ('category', 'status', 'created_at')
     search_fields = ('user__username', 'subject', 'message', 'reported_user__username')
+
+
+@admin.register(PartnerCoupon)
+class PartnerCouponAdmin(admin.ModelAdmin):
+    list_display = ('partner_name', 'city', 'title', 'price_coins', 'is_active')
+    list_filter = ('city', 'is_active')
+    search_fields = ('partner_name', 'title', 'code')
+
+
+@admin.register(UserCoupon)
+class UserCouponAdmin(admin.ModelAdmin):
+    list_display = ('user', 'coupon', 'redeem_code', 'is_used', 'purchased_at', 'used_at')
+    list_filter = ('is_used', 'purchased_at')
+    search_fields = ('user__username', 'redeem_code', 'coupon__partner_name')
+
+
+@admin.register(TourRoute)
+class TourRouteAdmin(admin.ModelAdmin):
+    list_display = ('name', 'city', 'bonus_coins', 'is_active')
+    list_filter = ('city', 'is_active')
+    filter_horizontal = ('spots',)
+
+
+admin.site.register(TourRouteClaim)

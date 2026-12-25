@@ -38,6 +38,10 @@ from .models import (
     NotificationDelivery,
     AutoGeoRule,
     UserReport,
+    PartnerCoupon,
+    UserCoupon,
+    TourRoute,
+    TourRouteClaim,
 )
 
 COORD_TOLERANCE = 1e-5
@@ -413,12 +417,23 @@ def register_view(request):
         user.save()
 
         CoinWallet.objects.get_or_create(user=user)
-        Profile.objects.get_or_create(user=user)
+        new_profile, _ = Profile.objects.get_or_create(user=user)
+
+        ref_code = request.POST.get('referral_code', '').strip().lstrip('#').lstrip('@')
+        if ref_code:
+            inviter_prof = Profile.objects.select_related('user').filter(
+                Q(public_id__iexact=ref_code) | Q(user__username__iexact=ref_code)
+            ).first()
+            if inviter_prof and inviter_prof.user_id != user.id:
+                new_profile.referred_by = inviter_prof.user
+                new_profile.save(update_fields=['referred_by'])
 
         login(request, user)
         return redirect('locations:map')
 
-    return render(request, 'locations/register.html')
+    return render(request, 'locations/register.html', {
+        'prefill_ref': request.GET.get('ref', '').strip(),
+    })
 
 
 # -----------------------------
@@ -892,13 +907,41 @@ def add_favorite_view(request):
 # -----------------------------
 # Liderlik Cədvəli (Top 10 - Admin/Staff istisna olmaqla)
 # -----------------------------
+CITY_BOUNDS = {
+    "xankendi": (39.6, 40.0, 46.5, 47.0),
+    "manavgat": (36.5, 37.2, 31.0, 32.0),
+    "baki": (40.1, 40.7, 49.5, 50.3),
+}
+
+
 def leaderboard_view(request):
-    wallets = (
+    city = request.GET.get("city", "all").strip().lower()
+    wallets_qs = (
         CoinWallet.objects
         .select_related('user', 'user__profile', 'user__profile__active_frame', 'user__profile__active_badge')
         .filter(user__is_superuser=False, user__is_staff=False)
-        .order_by('-total_earned', 'user_id')[:10]
     )
+
+    if city in CITY_BOUNDS:
+        lat_min, lat_max, lng_min, lng_max = CITY_BOUNDS[city]
+        city_user_ids = set(
+            CollectedCoin.objects.filter(
+                coin__latitude__gte=lat_min,
+                coin__latitude__lte=lat_max,
+                coin__longitude__gte=lng_min,
+                coin__longitude__lte=lng_max,
+            ).values_list("user_id", flat=True)
+        ) | set(
+            Profile.objects.filter(
+                latitude__gte=lat_min,
+                latitude__lte=lat_max,
+                longitude__gte=lng_min,
+                longitude__lte=lng_max,
+            ).values_list("user_id", flat=True)
+        )
+        wallets_qs = wallets_qs.filter(user_id__in=city_user_ids)
+
+    wallets = wallets_qs.order_by('-total_earned', 'user_id')[:10]
     data = []
     for idx, wallet in enumerate(wallets, start=1):
         profile = getattr(wallet.user, 'profile', None)
@@ -1425,6 +1468,29 @@ def shop_data_view(request):
         "themes": grouped.get("theme", []),
         "badges": [],
         "purchases": purchases,
+        "coupons": [
+            {
+                "id": c.id,
+                "partner_name": c.partner_name,
+                "city": c.city,
+                "city_label": c.get_city_display(),
+                "title": c.title,
+                "description": c.description,
+                "price": c.price_coins,
+            }
+            for c in PartnerCoupon.objects.filter(is_active=True)
+        ],
+        "my_coupons": [
+            {
+                "id": uc.id,
+                "partner_name": uc.coupon.partner_name,
+                "title": uc.coupon.title,
+                "redeem_code": uc.redeem_code,
+                "is_used": uc.is_used,
+                "purchased_at": timezone.localtime(uc.purchased_at).strftime("%d.%m.%Y %H:%M"),
+            }
+            for uc in UserCoupon.objects.select_related("coupon").filter(user=request.user)[:30]
+        ],
     })
 
 
@@ -1656,6 +1722,7 @@ def _build_profile_context(target_user, viewer_user):
         'owned_themes': profile.owned_items.filter(item_type='theme') if is_owner else [],
         'recovery_codes_count': RecoveryCode.objects.filter(user=target_user, used=False).count() if is_owner else 0,
         'my_reports': list(UserReport.objects.filter(user=target_user)[:8]) if is_owner else [],
+        'referral_count': Profile.objects.filter(referred_by=target_user).count(),
     }
 
 
@@ -2043,6 +2110,12 @@ def collect_coin(request, coin_id):
                     msg = _t_msg("daily_visit_collected", lang, name=coin.name, amount=coin_amount)
 
                 wallet.add_coins(coin_amount)
+                streak_bonus = _update_user_streak(request.user, wallet)
+                if streak_bonus:
+                    msg += f" (+{streak_bonus} Streak Bonus)"
+                ref_bonus = _process_referral_reward(request.user, wallet)
+                if ref_bonus:
+                    msg += f" (+{ref_bonus} Referral Bonus)"
 
             return JsonResponse({
                 "status": "ok",
@@ -2111,13 +2184,41 @@ def toggle_live_location_view(request):
 # -----------------------------
 # Liderlik Cədvəli (Top 10 - Admin/Staff istisna olmaqla)
 # -----------------------------
+CITY_BOUNDS = {
+    "xankendi": (39.6, 40.0, 46.5, 47.0),
+    "manavgat": (36.5, 37.2, 31.0, 32.0),
+    "baki": (40.1, 40.7, 49.5, 50.3),
+}
+
+
 def leaderboard_view(request):
-    wallets = (
+    city = request.GET.get("city", "all").strip().lower()
+    wallets_qs = (
         CoinWallet.objects
         .select_related('user', 'user__profile', 'user__profile__active_frame', 'user__profile__active_badge')
         .filter(user__is_superuser=False, user__is_staff=False)
-        .order_by('-total_earned', 'user_id')[:10]
     )
+
+    if city in CITY_BOUNDS:
+        lat_min, lat_max, lng_min, lng_max = CITY_BOUNDS[city]
+        city_user_ids = set(
+            CollectedCoin.objects.filter(
+                coin__latitude__gte=lat_min,
+                coin__latitude__lte=lat_max,
+                coin__longitude__gte=lng_min,
+                coin__longitude__lte=lng_max,
+            ).values_list("user_id", flat=True)
+        ) | set(
+            Profile.objects.filter(
+                latitude__gte=lat_min,
+                latitude__lte=lat_max,
+                longitude__gte=lng_min,
+                longitude__lte=lng_max,
+            ).values_list("user_id", flat=True)
+        )
+        wallets_qs = wallets_qs.filter(user_id__in=city_user_ids)
+
+    wallets = wallets_qs.order_by('-total_earned', 'user_id')[:10]
     data = []
     for idx, wallet in enumerate(wallets, start=1):
         profile = getattr(wallet.user, 'profile', None)
@@ -2644,6 +2745,29 @@ def shop_data_view(request):
         "themes": grouped.get("theme", []),
         "badges": [],
         "purchases": purchases,
+        "coupons": [
+            {
+                "id": c.id,
+                "partner_name": c.partner_name,
+                "city": c.city,
+                "city_label": c.get_city_display(),
+                "title": c.title,
+                "description": c.description,
+                "price": c.price_coins,
+            }
+            for c in PartnerCoupon.objects.filter(is_active=True)
+        ],
+        "my_coupons": [
+            {
+                "id": uc.id,
+                "partner_name": uc.coupon.partner_name,
+                "title": uc.coupon.title,
+                "redeem_code": uc.redeem_code,
+                "is_used": uc.is_used,
+                "purchased_at": timezone.localtime(uc.purchased_at).strftime("%d.%m.%Y %H:%M"),
+            }
+            for uc in UserCoupon.objects.select_related("coupon").filter(user=request.user)[:30]
+        ],
     })
 
 
@@ -2875,6 +2999,7 @@ def _build_profile_context(target_user, viewer_user):
         'owned_themes': profile.owned_items.filter(item_type='theme') if is_owner else [],
         'recovery_codes_count': RecoveryCode.objects.filter(user=target_user, used=False).count() if is_owner else 0,
         'my_reports': list(UserReport.objects.filter(user=target_user)[:8]) if is_owner else [],
+        'referral_count': Profile.objects.filter(referred_by=target_user).count(),
     }
 
 
@@ -3729,3 +3854,213 @@ def admin_report_status_view(request, report_id):
         return JsonResponse({"status": "ok", "message": f"Status yeniləndi: {report.get_status_display()}."})
 
     return JsonResponse({"status": "error", "message": "Yanlış əməliyyat."}, status=400)
+
+
+# -----------------------------
+# Günlük Seri (Streak) & Dəvət (Referral) Köməkçiləri
+# -----------------------------
+STREAK_MILESTONES = {3: 15, 7: 40, 14: 100, 30: 250}
+
+
+def _update_user_streak(user, wallet):
+    today = timezone.localdate()
+    profile, _ = Profile.objects.get_or_create(user=user)
+    if profile.last_streak_date == today:
+        return 0
+    yesterday = today - timedelta(days=1)
+    if profile.last_streak_date == yesterday:
+        profile.streak_days += 1
+    else:
+        profile.streak_days = 1
+    if profile.streak_days > profile.best_streak:
+        profile.best_streak = profile.streak_days
+    profile.last_streak_date = today
+    profile.save(update_fields=["streak_days", "best_streak", "last_streak_date"])
+
+    bonus = STREAK_MILESTONES.get(profile.streak_days, 0)
+    if bonus > 0:
+        wallet.add_coins(bonus)
+    return bonus
+
+
+def _process_referral_reward(user, wallet):
+    profile = Profile.objects.select_related("referred_by").filter(user=user).first()
+    if not profile or not profile.referred_by_id or profile.referral_rewarded:
+        return 0
+    inviter = profile.referred_by
+    profile.referral_rewarded = True
+    profile.save(update_fields=["referral_rewarded"])
+
+    reward = 50
+    wallet.add_coins(reward)
+    inv_wallet, _ = CoinWallet.objects.get_or_create(user=inviter)
+    inv_wallet.add_coins(reward)
+
+    inv_lang = _get_user_lang(None, target_user=inviter)
+    title_map = {
+        "az": f"+{reward} Dəvət Bonusu!",
+        "tr": f"+{reward} Davet Bonusu!",
+        "en": f"+{reward} Referral Bonus!",
+    }
+    body_map = {
+        "az": f"Dəvət etdiyiniz @{user.username} ilk məkanını ziyarət etdi. Balansınıza +{reward} Coin əlavə olundu.",
+        "tr": f"Davet ettiğiniz @{user.username} ilk mekanını ziyaret etti. Bakiyenize +{reward} Coin eklendi.",
+        "en": f"Your invited friend @{user.username} visited their first place. +{reward} Coins added to your balance.",
+    }
+    PushNotification.objects.create(
+        title=title_map.get(inv_lang, title_map["az"]),
+        body=body_map.get(inv_lang, body_map["az"]),
+        target_type="user",
+        target_user=inviter,
+        region_name="Referral",
+        is_active=True,
+        expires_at=timezone.now() + timedelta(days=7),
+        created_by=user,
+    )
+    return reward
+
+
+# -----------------------------
+# Restoran / Partner Kuponları API-ləri
+# -----------------------------
+@login_required
+def buy_coupon_view(request, coupon_id):
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+
+    lang = _get_user_lang(request)
+    coupon = get_object_or_404(PartnerCoupon, id=coupon_id, is_active=True)
+    with transaction.atomic():
+        wallet, _ = CoinWallet.objects.select_for_update().get_or_create(user=request.user)
+        if not request.user.is_superuser and wallet.coins < coupon.price_coins:
+            msg_map = {
+                "az": f"Kifayət qədər coininiz yoxdur ({coupon.price_coins} Coin lazımdır).",
+                "tr": f"Yeterli coininiz yok ({coupon.price_coins} Coin gerekiyor).",
+                "en": f"Not enough coins ({coupon.price_coins} Coins required).",
+            }
+            return JsonResponse({"status": "error", "message": msg_map.get(lang, msg_map["az"])}, status=400)
+
+        if not request.user.is_superuser:
+            wallet.coins -= coupon.price_coins
+            wallet.save(update_fields=["coins"])
+
+        code = f"GQ-{secrets.randbelow(9000) + 1000}"
+        while UserCoupon.objects.filter(redeem_code=code).exists():
+            code = f"GQ-{secrets.randbelow(9000) + 1000}"
+
+        uc = UserCoupon.objects.create(user=request.user, coupon=coupon, redeem_code=code)
+        PurchaseHistory.objects.create(
+            user=request.user,
+            item_type="badge",
+            item_name=f"{coupon.partner_name} — {coupon.title}",
+            price=coupon.price_coins,
+        )
+
+    ok_map = {
+        "az": f"Kupon alındı! Kassa kodu: {uc.redeem_code}",
+        "tr": f"Kupon alındı! Kasa kodu: {uc.redeem_code}",
+        "en": f"Coupon purchased! Cashier code: {uc.redeem_code}",
+    }
+    return JsonResponse({
+        "status": "ok",
+        "new_balance": wallet.coins,
+        "redeem_code": uc.redeem_code,
+        "message": ok_map.get(lang, ok_map["az"]),
+    })
+
+
+@login_required
+def redeem_coupon_view(request):
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+        code = str(payload.get("redeem_code", "")).strip().upper()
+    except (ValueError, json.JSONDecodeError):
+        return JsonResponse({"status": "error", "message": "Invalid request"}, status=400)
+
+    uc = UserCoupon.objects.select_related("coupon").filter(redeem_code__iexact=code).first()
+    if not uc:
+        return JsonResponse({"status": "error", "message": "Kupon kodu tapılmadı."}, status=404)
+    if not request.user.is_superuser and uc.user_id != request.user.id:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+    if uc.is_used:
+        return JsonResponse({"status": "error", "message": "Bu kupon artıq istifadə olunub."}, status=400)
+
+    uc.is_used = True
+    uc.used_at = timezone.now()
+    uc.save(update_fields=["is_used", "used_at"])
+    return JsonResponse({"status": "ok", "message": f"Kupon ({uc.redeem_code}) istifadə olundu."})
+
+
+# -----------------------------
+# Hazır Turist Rotaları API-ləri
+# -----------------------------
+def tours_list_view(request):
+    visited_ids = set()
+    claimed_ids = set()
+    if request.user.is_authenticated:
+        visited_ids = set(CollectedCoin.objects.filter(user=request.user).values_list("coin_id", flat=True))
+        claimed_ids = set(TourRouteClaim.objects.filter(user=request.user).values_list("route_id", flat=True))
+
+    routes = []
+    for r in TourRoute.objects.filter(is_active=True).prefetch_related("spots"):
+        spots = list(r.spots.all())
+        if not spots:
+            continue
+        done_count = sum(1 for s in spots if s.id in visited_ids)
+        total_count = len(spots)
+        claimed = r.id in claimed_ids
+        routes.append({
+            "id": r.id,
+            "code": r.code,
+            "name": r.name,
+            "city": r.city,
+            "city_label": r.get_city_display(),
+            "description": r.description,
+            "bonus_coins": r.bonus_coins,
+            "done_count": done_count,
+            "total_count": total_count,
+            "can_claim": request.user.is_authenticated and done_count >= total_count and not claimed,
+            "claimed": claimed,
+            "stops": [
+                {
+                    "id": s.id,
+                    "name": s.name,
+                    "lat": float(s.latitude),
+                    "lng": float(s.longitude),
+                    "amount": s.amount,
+                    "visited": s.id in visited_ids,
+                }
+                for s in spots
+            ],
+        })
+    return JsonResponse({"tours": routes})
+
+
+@login_required
+def claim_tour_view(request, route_id):
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+
+    lang = _get_user_lang(request)
+    route = get_object_or_404(TourRoute, id=route_id, is_active=True)
+    spot_ids = set(route.spots.values_list("id", flat=True))
+    visited_ids = set(CollectedCoin.objects.filter(user=request.user, coin_id__in=spot_ids).values_list("coin_id", flat=True))
+
+    if not spot_ids or len(visited_ids) < len(spot_ids):
+        return JsonResponse({"status": "error", "message": _t_msg("quest_not_done", lang)}, status=400)
+
+    with transaction.atomic():
+        _, created = TourRouteClaim.objects.get_or_create(user=request.user, route=route)
+        if not created:
+            return JsonResponse({"status": "error", "message": _t_msg("quest_already_claimed", lang)}, status=400)
+        wallet, _ = CoinWallet.objects.select_for_update().get_or_create(user=request.user)
+        wallet.add_coins(route.bonus_coins)
+
+    return JsonResponse({
+        "status": "ok",
+        "new_balance": wallet.coins,
+        "total_earned": wallet.total_earned,
+        "message": _t_msg("quest_claimed", lang, title=route.name, amount=route.bonus_coins),
+    })

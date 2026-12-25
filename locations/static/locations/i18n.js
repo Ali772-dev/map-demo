@@ -137,6 +137,10 @@
             "Visit historical places and restaurants to collect coins"
         ],
         "Yeni turist": ["Yeni turist", "New tourist"],
+        "Yeni Turist": ["Yeni Turist", "New Tourist"],
+        "Şəhər Kəşfiyyatçısı": ["Şehir Kaşifi", "City Explorer"],
+        "Tarix Ustası": ["Tarih Ustası", "History Master"],
+        "Şəhər Bələdçisi": ["Şehir Rehberi", "City Guide"],
         "🎒 Yeni Turist": ["Yeni Turist", "New Tourist"],
         "🧭 Şəhər Kəşfiyyatçısı": ["Şehir Kaşifi", "City Explorer"],
         "🏛️ Tarix Ustası": ["Tarih Ustası", "History Master"],

@@ -35,8 +35,10 @@
             <div class="nav-turn-dist-row">
                 <span id="nav-turn-distance" class="nav-turn-distance">Hesablanır...</span>
                 <div class="nav-turn-badges">
-                    <span id="nav-heading-badge" class="nav-heading-badge" title="Pusula / Jiroskop yönü">🧭 --°</span>
-                    <button type="button" id="nav-voice-btn" class="nav-voice-btn" title="Səsli yönləndirmə" aria-label="Səsli yönləndirmə">🔇</button>
+                    <span id="nav-heading-badge" class="nav-heading-badge" title="Pusula / Jiroskop yönü">--°</span>
+                    <button type="button" id="nav-voice-btn" class="nav-voice-btn" title="Səsli yönləndirmə" aria-label="Səsli yönləndirmə">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>
+                    </button>
                 </div>
             </div>
             <div id="nav-turn-text" class="nav-turn-text">Marşrut yüklənir...</div>
@@ -80,7 +82,10 @@
         <button type="button" class="cat-chip" data-category="restaurant">Restoranlar</button>
         <button type="button" class="cat-chip" data-category="landmark">Görməli yerlər</button>
         <button type="button" class="cat-chip" data-category="park">Parklar</button>
-        <button type="button" class="cat-chip" data-category="none">🙈 Gizlət</button>
+        <button type="button" class="cat-chip" data-category="none" style="display:inline-flex; align-items:center; gap:5px;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+            <span>Gizlət</span>
+        </button>
     </div>
 
     <!-- Üst Sağ Navbar HUD -->
@@ -139,10 +144,10 @@
             </button>
             {% if user.is_superuser %}
                 <button id="admin-notif-btn" class="fab-btn" onclick="openAdminNotifications()" title="Admin: Bölgəsəl & Avtomatik Bildirişlər" aria-label="Admin Bildirişlər" style="border-color: rgba(212,162,89,0.65); color:var(--primary);">
-                    📢
+                    <svg class="ui-ico" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
                 </button>
                 <button id="admin-all-users-btn" class="fab-btn" title="Admin: Bütün istifadəçilərin yerini göstər" aria-label="Admin İstifadəçilər" style="border-color: rgba(239,68,68,0.55); color:#f87171;">
-                    🛡️
+                    <svg class="ui-ico" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
                 </button>
             {% endif %}
         {% endif %}
@@ -155,24 +160,24 @@
     <div id="map-layers-popover" class="map-layers-popover" style="display:none;">
         <div class="map-layers-title">Xəritə növü</div>
         <div class="map-layers-grid">
-            <button type="button" class="map-layer-opt active" data-map-type="roadmap">🗺️ Standart</button>
-            <button type="button" class="map-layer-opt" data-map-type="hybrid">🌍 Peyk + Ad</button>
-            <button type="button" class="map-layer-opt" data-map-type="satellite">🛰️ Peyk</button>
-            <button type="button" class="map-layer-opt" data-map-type="terrain">⛰️ Relyef</button>
+            <button type="button" class="map-layer-opt active" data-map-type="roadmap">Standart</button>
+            <button type="button" class="map-layer-opt" data-map-type="hybrid">Peyk + Ad</button>
+            <button type="button" class="map-layer-opt" data-map-type="satellite">Peyk</button>
+            <button type="button" class="map-layer-opt" data-map-type="terrain">Relyef</button>
         </div>
         <div class="map-layers-divider"></div>
         <div class="map-layers-tools">
-            <button type="button" id="toggle-3d-tilt-btn" class="map-layer-tool-btn">🏙️ 3D Baxış</button>
-            <button type="button" id="reset-north-btn" class="map-layer-tool-btn">🧭 Şimal (0°)</button>
+            <button type="button" id="toggle-3d-tilt-btn" class="map-layer-tool-btn">3D Baxış</button>
+            <button type="button" id="reset-north-btn" class="map-layer-tool-btn">Şimal (0°)</button>
         </div>
         <div class="map-layers-divider"></div>
-        <div class="map-layers-title">📴 Xankəndi Offline</div>
+        <div class="map-layers-title">Xankəndi Offline</div>
         <div id="offline-pack-status" class="offline-pack-status">Xankəndi küçələri (~1.5 MB) telefon yaddaşına yüklənir</div>
         <div class="map-layers-tools" style="margin-top:6px;">
-            <button type="button" id="download-xankendi-offline-btn" class="map-layer-tool-btn" onclick="downloadXankendiOfflinePack()">📥 Yüklə</button>
-            <button type="button" class="map-layer-tool-btn" onclick="openXankendiOfflineMode()">🗺️ Offline Aç</button>
+            <button type="button" id="download-xankendi-offline-btn" class="map-layer-tool-btn" onclick="downloadXankendiOfflinePack()">Yüklə</button>
+            <button type="button" class="map-layer-tool-btn" onclick="openXankendiOfflineMode()">Offline Aç</button>
         </div>
-        <button type="button" id="bg-explorer-toggle-btn" class="map-layer-tool-btn" style="display:none; width:100%; margin-top:6px;" onclick="toggleAndroidBackgroundExplorer()">🛰️ Arxa Plan Kəşf: Açıq</button>
+        <button type="button" id="bg-explorer-toggle-btn" class="map-layer-tool-btn" style="display:none; width:100%; margin-top:6px;" onclick="toggleAndroidBackgroundExplorer()">Arxa Plan Kəşf: Açıq</button>
     </div>
 
     <!-- Xankəndi Offline Xəritə Overlay (Üst/Alt Menyu, Profil, Cüzdan, Tapşırıq QALIR!) -->
@@ -191,7 +196,7 @@
         <div id="offline-spot-card" class="offline-spot-card" style="display:none;">
             <strong id="offline-spot-title">Məkan</strong>
             <div id="offline-spot-meta" class="offline-spot-meta"></div>
-            <button type="button" id="offline-spot-checkin-btn" class="offline-checkin-btn">🪙 Offline Ziyarət Et</button>
+            <button type="button" id="offline-spot-checkin-btn" class="offline-checkin-btn">Offline Ziyarət Et</button>
         </div>
     </div>
 
@@ -222,28 +227,28 @@
                 <button type="button" id="sidebar-favorite-btn" class="btn btn-favorite">Favoritə əlavə et</button>
                 <button type="button" id="sidebar-remove-marker-btn" class="btn btn-subtle">Sancağı sil</button>
                 {% if user.is_superuser %}
-                    <button type="button" id="admin-delete-spot-btn" class="btn" style="display:none; background:rgba(229,72,77,0.16); color:#f87171; border:1px solid rgba(229,72,77,0.35);">🗑️ Admin: Bu Məkanı Sil</button>
+                    <button type="button" id="admin-delete-spot-btn" class="btn" style="display:none; background:rgba(229,72,77,0.16); color:#f87171; border:1px solid rgba(229,72,77,0.35);">Admin: Bu Məkanı Sil</button>
                 {% endif %}
             </div>
 
             {% if user.is_superuser %}
             <div id="admin-add-spot-box" style="display:none; margin-top:14px; padding:12px; border-radius:12px; background:rgba(239,68,68,0.08); border:1px solid rgba(239,68,68,0.3);">
-                <div style="font-size:13px; font-weight:700; color:#f87171; margin-bottom:10px;">🛡️ Admin: Buraya Coin / Məkan Əlavə Et</div>
+                <div style="font-size:13px; font-weight:700; color:#f87171; margin-bottom:10px;">Admin: Buraya Coin / Məkan Əlavə Et</div>
                 <div style="display:flex; flex-direction:column; gap:8px;">
                     <input type="text" id="admin-spot-name" class="form-control" placeholder="Məkan adı (məs: Tarixi Qala)">
                     <select id="admin-spot-category" class="form-control">
-                        <option value="historical">🏛️ Tarixi Məkan</option>
-                        <option value="restaurant">🍽️ Restoran & Kafe</option>
-                        <option value="landmark">📸 Görməli Yer</option>
-                        <option value="park">🌿 Park & Bulvar</option>
-                        <option value="coin">🪙 Ümumi Coin</option>
+                        <option value="historical">Tarixi Məkan</option>
+                        <option value="restaurant">Restoran & Kafe</option>
+                        <option value="landmark">Görməli Yer</option>
+                        <option value="park">Park & Bulvar</option>
+                        <option value="coin">Ümumi Coin</option>
                     </select>
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
                         <input type="number" id="admin-spot-amount" class="form-control" value="20" min="1" max="10000" placeholder="Coin (məs: 20)">
                         <input type="number" id="admin-spot-radius" class="form-control" value="50" min="10" max="500" placeholder="Radius (m)">
                     </div>
                     <textarea id="admin-spot-desc" class="form-control" rows="2" placeholder="Məkan haqqında qısa təsvir (istəyə bağlı)"></textarea>
-                    <button type="button" id="admin-save-spot-btn" class="btn btn-primary" style="background:#dc2626;">➕ Məkanı Xəritəyə Əlavə Et</button>
+                    <button type="button" id="admin-save-spot-btn" class="btn btn-primary" style="background:#dc2626;">Məkanı Xəritəyə Əlavə Et</button>
                 </div>
             </div>
             {% endif %}
@@ -422,7 +427,7 @@
             </div>
         </div>
         <div class="nav-add-stop-actions">
-            <button type="button" id="nav-confirm-add-stop-btn" class="nav-confirm-stop-btn">➕ Əlavə et</button>
+            <button type="button" id="nav-confirm-add-stop-btn" class="nav-confirm-stop-btn">+ Əlavə et</button>
             <button type="button" id="nav-cancel-add-stop-btn" class="nav-cancel-stop-btn" aria-label="Bağla">✕</button>
         </div>
     </div>
@@ -442,27 +447,33 @@
         <div id="nav-stops-row" class="nav-stops-row" style="display:none;"></div>
         <div class="nav-hud-controls">
             <div class="nav-mode-switch">
-                <button type="button" class="nav-mode-btn active" data-nav-mode="DRIVING">🚗 Avto</button>
-                <button type="button" class="nav-mode-btn" data-nav-mode="WALKING">🚶 Piyada</button>
+                <button type="button" class="nav-mode-btn active" data-nav-mode="DRIVING">Avto</button>
+                <button type="button" class="nav-mode-btn" data-nav-mode="WALKING">Piyada</button>
             </div>
             <div class="nav-action-btns">
-                <button type="button" id="nav-checkin-btn" class="nav-mini-btn nav-mini-accent" style="display:none;">🪙 Ziyarət</button>
-                <button type="button" id="nav-compass-btn" class="nav-mini-btn" title="Jiroskop 3D yönləndirmə (xəritəni baxdığınız tərəfə çevir)">🧭</button>
-                <button type="button" id="nav-follow-btn" class="nav-mini-btn active" title="Mənim ikonumu izlə">📍 İzlə</button>
-                <button type="button" id="nav-overview-btn" class="nav-mini-btn" title="Bütün yolu göstər">🗺️ Yol</button>
-                <button type="button" id="nav-details-btn" class="nav-mini-btn" title="Məkan detalları">ℹ️</button>
+                <button type="button" id="nav-checkin-btn" class="nav-mini-btn nav-mini-accent" style="display:none;">Ziyarət</button>
+                <button type="button" id="nav-compass-btn" class="nav-mini-btn" title="Jiroskop 3D yönləndirmə (xəritəni baxdığınız tərəfə çevir)" aria-label="Pusula">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon></svg>
+                </button>
+                <button type="button" id="nav-follow-btn" class="nav-mini-btn active" title="Mənim ikonumu izlə">İzlə</button>
+                <button type="button" id="nav-overview-btn" class="nav-mini-btn" title="Bütün yolu göstər">Yol</button>
+                <button type="button" id="nav-details-btn" class="nav-mini-btn" title="Məkan detalları" aria-label="Detallar">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+                </button>
             </div>
         </div>
     </div>
 
     <!-- Bölgəsəl / Admin Bildiriş Kartı (Web İstifadəçiləri Üçün) -->
     <div id="geo-push-banner" class="geo-push-banner" style="display:none;" role="status" aria-live="polite">
-        <div class="geo-push-icon">📢</div>
+        <div class="geo-push-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+        </div>
         <div class="geo-push-content">
             <strong id="geo-push-title">GeoQuest</strong>
             <p id="geo-push-body"></p>
             <div class="geo-push-actions">
-                <button type="button" id="geo-push-focus-btn" class="geo-push-focus-btn" style="display:none;">📍 Xəritədə göstər</button>
+                <button type="button" id="geo-push-focus-btn" class="geo-push-focus-btn" style="display:none;">Xəritədə göstər</button>
             </div>
         </div>
         <button type="button" class="geo-push-close" onclick="dismissGeoPushBanner()" aria-label="Bağla">✕</button>
@@ -473,15 +484,18 @@
     <div class="modal-overlay" id="adminNotifOverlay" onclick="closeAllModals()"></div>
     <div class="modal-card admin-notif-modal" id="adminNotifModal">
         <div class="modal-header">
-            <h3>📢 Admin Bildiriş Mərkəzi</h3>
+            <h3 style="display:inline-flex; align-items:center; gap:7px;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+                <span>Admin Bildiriş Mərkəzi</span>
+            </h3>
             <button type="button" class="modal-close-x" onclick="closeAllModals()" aria-label="Bağla">
                 <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
             </button>
         </div>
         <div class="quest-tabs" style="margin-bottom:12px; flex-wrap:wrap;">
-            <button type="button" class="quest-tab-btn active" id="admin-tab-broadcast" onclick="switchAdminNotifTab('broadcast')">📢 Yayım</button>
-            <button type="button" class="quest-tab-btn" id="admin-tab-autorules" onclick="switchAdminNotifTab('autorules')">⚙️ Qaydalar</button>
-            <button type="button" class="quest-tab-btn" id="admin-tab-gift" onclick="switchAdminNotifTab('gift')">🎁 Hədiyyə</button>
+            <button type="button" class="quest-tab-btn active" id="admin-tab-broadcast" onclick="switchAdminNotifTab('broadcast')">Yayım</button>
+            <button type="button" class="quest-tab-btn" id="admin-tab-autorules" onclick="switchAdminNotifTab('autorules')">Qaydalar</button>
+            <button type="button" class="quest-tab-btn" id="admin-tab-gift" onclick="switchAdminNotifTab('gift')">Hədiyyə</button>
             <button type="button" class="quest-tab-btn" id="admin-tab-reports" onclick="switchAdminNotifTab('reports')" style="display:inline-flex; align-items:center; justify-content:center; gap:5px;">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path>
@@ -494,24 +508,24 @@
         <!-- Tab 1: Anlıq Bölgesel Bildiriş Göndər -->
         <div id="admin-notif-broadcast-pane">
             <div class="admin-template-chips">
-                <button type="button" class="admin-tpl-chip" onclick="applyAdminNotifTemplate('weather')">☀️ Gözəl hava</button>
-                <button type="button" class="admin-tpl-chip" onclick="applyAdminNotifTemplate('restaurant')">🍽️ Yaxın restoran</button>
-                <button type="button" class="admin-tpl-chip" onclick="applyAdminNotifTemplate('event')">🎉 Bonus Coin</button>
+                <button type="button" class="admin-tpl-chip" onclick="applyAdminNotifTemplate('weather')">Gözəl hava</button>
+                <button type="button" class="admin-tpl-chip" onclick="applyAdminNotifTemplate('restaurant')">Yaxın restoran</button>
+                <button type="button" class="admin-tpl-chip" onclick="applyAdminNotifTemplate('event')">Bonus Coin</button>
             </div>
             <div class="admin-notif-form">
                 <label class="admin-field-label">Hədəf Bölgə / Kütlə</label>
                 <select id="admin-notif-target-mode" class="form-control" onchange="onAdminNotifTargetChange()">
-                    <option value="region:xankendi">📍 Yalnız Xankəndi (15 km)</option>
-                    <option value="region:manavgat">📍 Yalnız Antalya - Manavgat (20 km)</option>
-                    <option value="region:baki">📍 Yalnız Bakı (25 km)</option>
-                    <option value="region:susa">📍 Yalnız Şuşa (10 km)</option>
-                    <option value="region:gence">📍 Yalnız Gəncə (15 km)</option>
-                    <option value="region:seki">📍 Yalnız Şəki (12 km)</option>
-                    <option value="region:qebele">📍 Yalnız Qəbələ (15 km)</option>
-                    <option value="region:lenkeran">📍 Yalnız Lənkəran (15 km)</option>
-                    <option value="spot">🍽️ Seçilmiş Məkan / Restoran Ətrafı</option>
-                    <option value="map_center">🎯 Xəritənin Hazırkı Mərkəzi</option>
-                    <option value="all">🌍 Bütün İstifadəçilər (Hamısı)</option>
+                    <option value="region:xankendi">Yalnız Xankəndi (15 km)</option>
+                    <option value="region:manavgat">Yalnız Antalya - Manavgat (20 km)</option>
+                    <option value="region:baki">Yalnız Bakı (25 km)</option>
+                    <option value="region:susa">Yalnız Şuşa (10 km)</option>
+                    <option value="region:gence">Yalnız Gəncə (15 km)</option>
+                    <option value="region:seki">Yalnız Şəki (12 km)</option>
+                    <option value="region:qebele">Yalnız Qəbələ (15 km)</option>
+                    <option value="region:lenkeran">Yalnız Lənkəran (15 km)</option>
+                    <option value="spot">Seçilmiş Məkan / Restoran Ətrafı</option>
+                    <option value="map_center">Xəritənin Hazırkı Mərkəzi</option>
+                    <option value="all">Bütün İstifadəçilər (Hamısı)</option>
                 </select>
 
                 <div id="admin-notif-spot-wrap" style="display:none;">
@@ -536,7 +550,7 @@
                 </div>
 
                 <label class="admin-field-label">Başlıq</label>
-                <input type="text" id="admin-notif-title" class="form-control" placeholder="Məs: ☀️ Bu gün gəzmək üçün gözəl hava var!">
+                <input type="text" id="admin-notif-title" class="form-control" placeholder="Məs: Bu gün gəzmək üçün gözəl hava var!">
 
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                     <label class="admin-field-label" style="margin:0;">Mesaj</label>
@@ -547,7 +561,7 @@
                 </div>
                 <textarea id="admin-notif-body" class="form-control" rows="3" placeholder="Məs: Səndən {mesafe} məsafədə {mekan} yerləşir — ziyarət et və coin qazan!"></textarea>
 
-                <button type="button" class="btn btn-primary" style="background:var(--primary); color:#141415;" onclick="sendAdminNotification()">🚀 Bildirişi Göndər</button>
+                <button type="button" class="btn btn-primary" style="background:var(--primary); color:#141415;" onclick="sendAdminNotification()">Bildirişi Göndər</button>
             </div>
 
             <div class="admin-notif-section-title">Son Göndərilən Bildirişlər</div>
@@ -577,7 +591,7 @@
                 </div>
 
                 <label class="admin-field-label">Bildiriş Başlığı</label>
-                <input type="text" id="admin-rule-title" class="form-control" placeholder="Məs: 🍽️ Yaxınlıqda {mekan} var!">
+                <input type="text" id="admin-rule-title" class="form-control" placeholder="Məs: Yaxınlıqda {mekan} var!">
 
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                     <label class="admin-field-label" style="margin:0;">Bildiriş Mesajı</label>
@@ -588,7 +602,7 @@
                 </div>
                 <textarea id="admin-rule-body" class="form-control" rows="2" placeholder="Məs: Səndən {mesafe} irəlidə {mekan} səni gözləyir! İndi ziyarət et və coin qazan."></textarea>
 
-                <button type="button" class="btn btn-primary" style="background:#10b981; color:#0b1210;" onclick="createAdminAutoRule()">➕ Avtomatik Qayda Əlavə Et</button>
+                <button type="button" class="btn btn-primary" style="background:#10b981; color:#0b1210;" onclick="createAdminAutoRule()">Avtomatik Qayda Əlavə Et</button>
             </div>
 
             <div class="admin-notif-section-title">Aktiv Avtomatik Qaydalar</div>
@@ -621,7 +635,7 @@
                 <label class="admin-field-label">Hədiyyə Mesajı (istəyə bağlı)</label>
                 <input type="text" id="admin-map-gift-note" class="form-control" placeholder="Məs: Təbriklər! Aktiv istifadəçi mükafatı">
 
-                <button type="button" class="btn btn-primary" style="background:var(--primary); color:#141415;" onclick="sendAdminGiftFromMap()">🎁 Hədiyyə Coin Göndər</button>
+                <button type="button" class="btn btn-primary" style="background:var(--primary); color:#141415;" onclick="sendAdminGiftFromMap()">Hədiyyə Coin Göndər</button>
             </div>
         </div>
 
@@ -641,7 +655,7 @@
     <div class="modal-overlay" id="appUpdateOverlay" onclick="closeAllModals()"></div>
     <div class="modal-card" id="appUpdateModal" style="max-width:380px;">
         <div class="modal-header">
-            <h3>🚀 Yeni yeniləmə mövcuddur!</h3>
+            <h3>Yeni yeniləmə mövcuddur!</h3>
             <button type="button" class="modal-close-x" onclick="closeAllModals()" aria-label="Bağla">
                 <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
             </button>
@@ -649,10 +663,10 @@
         <div id="app-update-ver-badge" style="display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; background:rgba(212,162,89,0.16); color:var(--primary); font-family:'JetBrains Mono',monospace; font-size:12px; font-weight:600; margin-bottom:10px;">v1.6.0 → v1.7.0</div>
         <div id="app-update-changelog" style="font-size:13px; line-height:1.55; color:var(--text-secondary); white-space:pre-line; background:#141415; border:1px solid var(--border); border-radius:10px; padding:10px 12px; margin-bottom:10px;"></div>
         <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:14px;">
-            ℹ️ İlk dəfə quraşdıranda telefon "Naməlum tətbiqləri quraşdır" icazəsi istəyə bilər — icazə verib <strong>Yenilə</strong> basın (hesablarınız silinmir).
+            İlk dəfə quraşdıranda telefon "Naməlum tətbiqləri quraşdır" icazəsi istəyə bilər — icazə verib <strong>Yenilə</strong> basın (hesablarınız silinmir).
         </div>
         <div style="display:flex; gap:8px;">
-            <button type="button" id="app-update-now-btn" class="btn btn-primary" style="flex:1; width:auto; background:var(--primary); color:#141415; white-space:nowrap;">📲 İndi Yenilə</button>
+            <button type="button" id="app-update-now-btn" class="btn btn-primary" style="flex:1; width:auto; background:var(--primary); color:#141415; white-space:nowrap;">İndi Yenilə</button>
             <button type="button" class="btn btn-subtle" style="width:auto; padding:0 18px; flex-shrink:0;" onclick="closeAllModals()">Sonra</button>
         </div>
     </div>
@@ -710,7 +724,7 @@
         let shareLiveLocation = {{ user_share_live_location|yesno:"true,false" }};
         let currentAppLang = "{{ user_language|default:'az'|escapejs }}";
     </script>
-    <script src="{% static 'locations/i18n.js' %}?v=1"></script>
+    <script src="{% static 'locations/i18n.js' %}?v=2"></script>
     <script src="{% static 'locations/map.js' %}?v=nav29"></script>
     <script src="{% static 'locations/offline_xankendi.js' %}?v=nav22"></script>
     <script

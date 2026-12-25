@@ -1591,13 +1591,13 @@ def _build_profile_context(target_user, viewer_user):
 
     ratio = (visited_count / total_spots) if total_spots > 0 else 0
     if visited_count == 0:
-        explorer_rank = "🎒 Yeni Turist"
+        explorer_rank = "Yeni Turist"
     elif ratio >= 0.9:
-        explorer_rank = "👑 Şəhər Bələdçisi"
+        explorer_rank = "Şəhər Bələdçisi"
     elif ratio >= 0.5:
-        explorer_rank = "🏛️ Tarix Ustası"
+        explorer_rank = "Tarix Ustası"
     else:
-        explorer_rank = "🧭 Şəhər Kəşfiyyatçısı"
+        explorer_rank = "Şəhər Kəşfiyyatçısı"
 
     achievement_titles = _compute_user_titles(target_user)
     active_title_text = _format_title_key(profile.active_title_key)
@@ -2810,13 +2810,13 @@ def _build_profile_context(target_user, viewer_user):
 
     ratio = (visited_count / total_spots) if total_spots > 0 else 0
     if visited_count == 0:
-        explorer_rank = "🎒 Yeni Turist"
+        explorer_rank = "Yeni Turist"
     elif ratio >= 0.9:
-        explorer_rank = "👑 Şəhər Bələdçisi"
+        explorer_rank = "Şəhər Bələdçisi"
     elif ratio >= 0.5:
-        explorer_rank = "🏛️ Tarix Ustası"
+        explorer_rank = "Tarix Ustası"
     else:
-        explorer_rank = "🧭 Şəhər Kəşfiyyatçısı"
+        explorer_rank = "Şəhər Kəşfiyyatçısı"
 
     achievement_titles = _compute_user_titles(target_user)
     active_title_text = _format_title_key(profile.active_title_key)
@@ -3583,7 +3583,7 @@ def admin_gift_coins_view(request):
 
     return JsonResponse({
         "status": "ok",
-        "message": f"🎁 {display_name} (@{target_user.username}) hesabına +{amount} Coin göndərildi!",
+        "message": f"{display_name} (@{target_user.username}) hesabına +{amount} Coin göndərildi.",
         "new_balance": wallet.coins,
         "total_earned": wallet.total_earned,
         "recipient": {

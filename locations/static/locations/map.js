@@ -4158,3 +4158,222 @@ function pollGeoNotifications() {
 
 setTimeout(pollGeoNotifications, 3500);
 setInterval(pollGeoNotifications, 45000);
+
+
+// ================================
+// ÇOXDİLLİ İNTERFEYS (AZ / TR / EN)
+// ================================
+const UI_I18N = {
+    az: {
+        search_ph: "Məkan axtar",
+        cat_all: "Hamısı",
+        cat_historical: "Tarixi",
+        cat_restaurant: "Restoranlar",
+        cat_landmark: "Görməli yerlər",
+        cat_park: "Parklar",
+        cat_none: "Gizlət",
+        explore: "Kəşf et",
+        download_app: "Tətbiqi yüklə",
+        logout: "Çıxış",
+        login: "Daxil ol",
+        register: "Qeydiyyat",
+        drive: "Avtomobil",
+        walk: "Piyada",
+        directions: "Yol tarifi al",
+        add_fav: "Favoritə əlavə et",
+        remove_pin: "Sancağı sil",
+        arrival_hint: "Hədəfə çatdıqda +15 Coin əlavə olunur",
+        wallet_title: "İstifadəçi cüzdanı",
+        cur_balance: "Cari balans",
+        total_earned: "Ümumi qazanılan",
+        leaderboard_title: "Liderlik cədvəli · Top 10",
+        explorer_title: "Şəhəri kəşf et",
+        quests_title: "Tapşırıqlar",
+        daily: "Günlük",
+        weekly: "Həftəlik",
+        nav_map: "Xəritə",
+        nav_explore: "Kəşf et",
+        nav_quests: "Tapşırıq",
+        nav_shop: "Mağaza",
+        nav_profile: "Profil",
+        nav_end: "Bitir",
+        lang_label: "Dil",
+    },
+    tr: {
+        search_ph: "Mekan ara",
+        cat_all: "Tümü",
+        cat_historical: "Tarihi",
+        cat_restaurant: "Restoranlar",
+        cat_landmark: "Gezilecek yerler",
+        cat_park: "Parklar",
+        cat_none: "Gizle",
+        explore: "Keşfet",
+        download_app: "Uygulamayı indir",
+        logout: "Çıkış",
+        login: "Giriş yap",
+        register: "Kayıt ol",
+        drive: "Araba",
+        walk: "Yaya",
+        directions: "Yol tarifi al",
+        add_fav: "Favorilere ekle",
+        remove_pin: "İşareti kaldır",
+        arrival_hint: "Hedefe ulaştığınızda +15 Coin eklenir",
+        wallet_title: "Kullanıcı cüzdanı",
+        cur_balance: "Mevcut bakiye",
+        total_earned: "Toplam kazanılan",
+        leaderboard_title: "Liderlik tablosu · İlk 10",
+        explorer_title: "Şehri keşfet",
+        quests_title: "Görevler",
+        daily: "Günlük",
+        weekly: "Haftalık",
+        nav_map: "Harita",
+        nav_explore: "Keşfet",
+        nav_quests: "Görevler",
+        nav_shop: "Mağaza",
+        nav_profile: "Profil",
+        nav_end: "Bitir",
+        lang_label: "Dil",
+    },
+    en: {
+        search_ph: "Search places",
+        cat_all: "All",
+        cat_historical: "Historical",
+        cat_restaurant: "Restaurants",
+        cat_landmark: "Landmarks",
+        cat_park: "Parks",
+        cat_none: "Hide",
+        explore: "Explore",
+        download_app: "Download app",
+        logout: "Logout",
+        login: "Sign in",
+        register: "Sign up",
+        drive: "Drive",
+        walk: "Walk",
+        directions: "Directions",
+        add_fav: "Add to favorites",
+        remove_pin: "Remove pin",
+        arrival_hint: "+15 Coins rewarded on arrival",
+        wallet_title: "User wallet",
+        cur_balance: "Current balance",
+        total_earned: "Total earned",
+        leaderboard_title: "Leaderboard · Top 10",
+        explorer_title: "Explore city",
+        quests_title: "Quests",
+        daily: "Daily",
+        weekly: "Weekly",
+        nav_map: "Map",
+        nav_explore: "Explore",
+        nav_quests: "Quests",
+        nav_shop: "Shop",
+        nav_profile: "Profile",
+        nav_end: "End",
+        lang_label: "Language",
+    },
+};
+
+function applyUiLanguage(lang) {
+    const code = UI_I18N[lang] ? lang : "az";
+    currentAppLang = code;
+    const t = UI_I18N[code];
+    document.documentElement.lang = code;
+
+    const searchInput = document.getElementById("place-search-input");
+    if (searchInput) searchInput.placeholder = t.search_ph;
+
+    const catMap = {
+        all: t.cat_all,
+        historical: t.cat_historical,
+        restaurant: t.cat_restaurant,
+        landmark: t.cat_landmark,
+        park: t.cat_park,
+        none: t.cat_none,
+    };
+    document.querySelectorAll(".cat-chip").forEach(btn => {
+        const k = btn.getAttribute("data-category");
+        if (k && catMap[k]) btn.textContent = catMap[k];
+    });
+
+    const exploreSpan = document.querySelector(".navbar .nav-pill-primary span");
+    if (exploreSpan) exploreSpan.textContent = t.explore;
+    const dlSpan = document.querySelector("#desktop-download-apk-btn span");
+    if (dlSpan) dlSpan.textContent = t.download_app;
+    const logoutBtn = document.querySelector(".navbar .nav-pill-danger");
+    if (logoutBtn) logoutBtn.textContent = t.logout;
+
+    const driveBtn = document.querySelector('.route-mode-btn[data-mode="DRIVING"]');
+    if (driveBtn) driveBtn.textContent = t.drive;
+    const walkBtn = document.querySelector('.route-mode-btn[data-mode="WALKING"]');
+    if (walkBtn) walkBtn.textContent = t.walk;
+    const dirBtn = document.getElementById("sidebar-directions-btn");
+    if (dirBtn) dirBtn.textContent = t.directions;
+    const favBtn = document.getElementById("sidebar-favorite-btn");
+    if (favBtn && !favBtn.classList.contains("is-fav")) favBtn.textContent = t.add_fav;
+    const remBtn = document.getElementById("sidebar-remove-marker-btn");
+    if (remBtn) remBtn.textContent = t.remove_pin;
+    const arrHint = document.querySelector(".arrival-hint");
+    if (arrHint) arrHint.textContent = t.arrival_hint;
+
+    const walletH3 = document.querySelector("#walletModal .modal-header h3");
+    if (walletH3) walletH3.textContent = t.wallet_title;
+    const lbH3 = document.querySelector("#leaderboardModal .modal-header h3");
+    if (lbH3) lbH3.textContent = t.leaderboard_title;
+    const expH3 = document.querySelector("#explorerModal .modal-header h3");
+    if (expH3) expH3.textContent = t.explorer_title;
+    const qH3 = document.querySelector("#questsModal .modal-header h3");
+    if (qH3) qH3.textContent = t.quests_title;
+    const dBtn = document.getElementById("tab-daily-btn");
+    if (dBtn) dBtn.textContent = t.daily;
+    const wBtn = document.getElementById("tab-weekly-btn");
+    if (wBtn) wBtn.textContent = t.weekly;
+    const stopNavBtn = document.getElementById("nav-stop-btn");
+    if (stopNavBtn) stopNavBtn.textContent = t.nav_end;
+
+    const mbnLabels = document.querySelectorAll(".mobile-bottom-nav .mbn-label");
+    if (mbnLabels.length >= 5) {
+        mbnLabels[0].textContent = t.nav_map;
+        mbnLabels[1].textContent = t.nav_explore;
+        mbnLabels[2].textContent = t.nav_quests;
+        mbnLabels[3].textContent = t.nav_shop;
+        mbnLabels[4].textContent = t.nav_profile;
+    }
+
+    document.querySelectorAll("[data-i18n='lang_label']").forEach(el => {
+        el.textContent = t.lang_label;
+    });
+    document.querySelectorAll(".lang-opt-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.getAttribute("data-lang") === code);
+    });
+
+    if (window.GeoQuestAndroid && typeof window.GeoQuestAndroid.setAppLanguage === "function") {
+        try {
+            window.GeoQuestAndroid.setAppLanguage(code);
+        } catch (_) {}
+    }
+}
+
+window.setAppLanguage = function (lang) {
+    applyUiLanguage(lang);
+    localStorage.setItem("gq_lang", lang);
+    fetch("/locations/set-language/", {
+        method: "POST",
+        headers: {
+            "X-CSRFToken": getCookie("csrftoken"),
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ language: lang }),
+    })
+        .then(r => r.json())
+        .then(data => {
+            if (data && data.message) {
+                showTopNotification(data.message, "info");
+            }
+        })
+        .catch(() => {});
+};
+
+document.addEventListener("DOMContentLoaded", () => {
+    const initialLang = (typeof currentAppLang !== "undefined" && currentAppLang)
+        ? currentAppLang
+        : (localStorage.getItem("gq_lang") || "az");
+    applyUiLanguage(initialLang);
+});

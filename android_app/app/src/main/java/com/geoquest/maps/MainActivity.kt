@@ -189,6 +189,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun setAppLanguage(lang: String) {
+            val clean = if (lang in listOf("az", "tr", "en")) lang else "az"
+            val prefs = getSharedPreferences(BackgroundExplorerService.PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putString(BackgroundExplorerService.KEY_APP_LANG, clean).apply()
+            if (BackgroundExplorerService.isRunning) {
+                runOnUiThread { startBackgroundExplorerIfPermitted() }
+            }
+        }
+
+        @JavascriptInterface
         fun setBackgroundExplorerEnabled(enabled: Boolean): Boolean {
             val prefs = getSharedPreferences(BackgroundExplorerService.PREFS_NAME, Context.MODE_PRIVATE)
             prefs.edit().putBoolean(BackgroundExplorerService.KEY_ENABLED, enabled).apply()

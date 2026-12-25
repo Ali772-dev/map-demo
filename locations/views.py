@@ -41,6 +41,139 @@ from .models import (
 )
 
 COORD_TOLERANCE = 1e-5
+VALID_LANGS = ("az", "tr", "en")
+
+BACKEND_I18N = {
+    "daily_login": {
+        "az": "Günün ilk girişi! Balansınıza +5 Coin əlavə olundu.",
+        "tr": "Günün ilk girişi! Bakiyenize +5 Coin eklendi.",
+        "en": "First login of the day! +5 Coins added to your balance.",
+    },
+    "spot_not_found": {
+        "az": "Məkan tapılmadı.",
+        "tr": "Mekan bulunamadı.",
+        "en": "Location not found.",
+    },
+    "too_far": {
+        "az": "Bu məkandan coin almaq üçün {radius}m daxilində olmalısınız (hazırda ~{dist}m uzaqdasınız).",
+        "tr": "Bu mekandan coin almak için {radius}m içinde olmalısınız (şu an ~{dist}m uzaktasınız).",
+        "en": "You must be within {radius}m to collect coins here (currently ~{dist}m away).",
+    },
+    "already_visited_today": {
+        "az": "Bu məkanı bu gün artıq ziyarət etmisiniz! Sabah yenidən sayılacaq.",
+        "tr": "Bu mekanı bugün zaten ziyaret ettiniz! Yarın tekrar sayılacak.",
+        "en": "You already visited this place today! Try again tomorrow.",
+    },
+    "coin_collected": {
+        "az": "'{name}' ziyarət edildi! +{amount} Coin qazandınız!",
+        "tr": "'{name}' ziyaret edildi! +{amount} Coin kazandınız!",
+        "en": "Visited '{name}'! You earned +{amount} Coins!",
+    },
+    "daily_visit_collected": {
+        "az": "'{name}' gündəlik ziyarət qeydə alındı! +{amount} Coin",
+        "tr": "'{name}' günlük ziyaret kaydedildi! +{amount} Coin",
+        "en": "Daily visit to '{name}' recorded! +{amount} Coins",
+    },
+    "quest_not_done": {
+        "az": "Tapşırıq hələ tamamlanmayıb.",
+        "tr": "Görev henüz tamamlanmadı.",
+        "en": "Quest is not completed yet.",
+    },
+    "quest_already_claimed": {
+        "az": "Bu tapşırığın mükafatını artıq almısınız.",
+        "tr": "Bu görevin ödülünü zaten aldınız.",
+        "en": "You have already claimed this quest reward.",
+    },
+    "quest_claimed": {
+        "az": "'{title}' tamamlandı! +{amount} Coin qazandınız!",
+        "tr": "'{title}' tamamlandı! +{amount} Coin kazandınız!",
+        "en": "'{title}' completed! You earned +{amount} Coins!",
+    },
+    "arrival_not_reached": {
+        "az": "Məqsədə hələ çatmamısınız.",
+        "tr": "Hedefe henüz ulaşmadınız.",
+        "en": "You have not reached the destination yet.",
+    },
+    "arrival_cooldown": {
+        "az": "Çatma mükafatını yenidən almaq üçün bir az gözləyin.",
+        "tr": "Varış ödülünü tekrar almak için biraz bekleyin.",
+        "en": "Please wait a bit before claiming another arrival reward.",
+    },
+    "arrival_rewarded": {
+        "az": "Təbriklər! Məqsədə çatdınız və +15 Coin qazandınız!",
+        "tr": "Tebrikler! Hedefe ulaştınız ve +15 Coin kazandınız!",
+        "en": "Congratulations! You arrived at your destination and earned +15 Coins!",
+    },
+    "gift_title": {
+        "az": "+{amount} Hədiyyə Coin Qazandın!",
+        "tr": "+{amount} Hediye Coin Kazandın!",
+        "en": "You Received +{amount} Gift Coins!",
+    },
+    "gift_body_note": {
+        "az": "Admin sənə +{amount} Hədiyyə Coin göndərdi: \"{note}\"",
+        "tr": "Admin sana +{amount} Hediye Coin gönderdi: \"{note}\"",
+        "en": "Admin sent you +{amount} Gift Coins: \"{note}\"",
+    },
+    "gift_body_default": {
+        "az": "Admin sənə +{amount} Hədiyyə Coin göndərdi! Balansına avtomatik əlavə olundu.",
+        "tr": "Admin sana +{amount} Hediye Coin gönderdi! Bakiyene otomatik eklendi.",
+        "en": "Admin sent you +{amount} Gift Coins! Added to your balance automatically.",
+    },
+    "report_sent": {
+        "az": "Müraciətiniz adminə göndərildi. Təşəkkür edirik.",
+        "tr": "Bildiriminiz admine iletildi. Teşekkür ederiz.",
+        "en": "Your report has been sent to the admin. Thank you.",
+    },
+    "lang_updated": {
+        "az": "Dil Azərbaycan dili olaraq yeniləndi.",
+        "tr": "Dil Türkçe olarak güncellendi.",
+        "en": "Language updated to English.",
+    },
+}
+
+
+def _get_user_lang(request, target_user=None):
+    user = target_user if target_user is not None else getattr(request, "user", None)
+    if user is not None and getattr(user, "is_authenticated", False):
+        prof = getattr(user, "profile", None)
+        if prof and getattr(prof, "language", None) in VALID_LANGS:
+            return prof.language
+    if request is not None:
+        cookie_lang = request.COOKIES.get("gq_lang", "")
+        if cookie_lang in VALID_LANGS:
+            return cookie_lang
+    return "az"
+
+
+def _t_msg(key, lang="az", **kwargs):
+    entry = BACKEND_I18N.get(key, {})
+    tpl = entry.get(lang) or entry.get("az") or ""
+    return tpl.format(**kwargs) if kwargs else tpl
+
+
+def set_language_view(request):
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+    try:
+        payload = json.loads(request.body.decode("utf-8")) if request.body else {}
+    except (ValueError, json.JSONDecodeError):
+        payload = {}
+    lang = str(payload.get("language", "az")).strip().lower()
+    if lang not in VALID_LANGS:
+        return JsonResponse({"status": "error", "message": "Unsupported language"}, status=400)
+
+    if request.user.is_authenticated:
+        profile, _ = Profile.objects.get_or_create(user=request.user)
+        profile.language = lang
+        profile.save(update_fields=["language"])
+
+    resp = JsonResponse({
+        "status": "ok",
+        "language": lang,
+        "message": _t_msg("lang_updated", lang),
+    })
+    resp.set_cookie("gq_lang", lang, max_age=365 * 24 * 3600, samesite="Lax")
+    return resp
 
 ACHIEVEMENT_TRACKS = [
     {
@@ -574,7 +707,7 @@ def map_view(request):
         ).get_or_create(user=request.user)
 
         if wallet.check_and_give_daily_coin():
-            messages.success(request, "🎉 Günün ilk girişi! Balansınıza 5 Coin əlavə olundu.")
+            messages.success(request, _t_msg("daily_login", _get_user_lang(request)))
 
         if profile.avatar:
             user_avatar_url = profile.avatar.url
@@ -599,6 +732,7 @@ def map_view(request):
         'user_theme_code': user_theme_code,
         'user_badge_text': user_badge_text,
         'user_share_live_location': user_share_live_location,
+        'user_language': _get_user_lang(request),
     }
 
     return render(request, 'locations/map.html', context)
@@ -1077,10 +1211,11 @@ def claim_quest_view(request, quest_id):
     start_dt, period_key = _get_period_bounds(quest.period)
     progress = _calculate_quest_progress(request.user, quest, start_dt)
 
+    lang = _get_user_lang(request)
     if progress < quest.target_count:
         return JsonResponse({
             "status": "error",
-            "message": "Tapşırıq hələ tamamlanmayıb.",
+            "message": _t_msg("quest_not_done", lang),
         }, status=400)
 
     with transaction.atomic():
@@ -1092,7 +1227,7 @@ def claim_quest_view(request, quest_id):
         if not created:
             return JsonResponse({
                 "status": "error",
-                "message": "Bu tapşırığın mükafatını artıq almısınız.",
+                "message": _t_msg("quest_already_claimed", lang),
             }, status=400)
 
         wallet, _ = CoinWallet.objects.select_for_update().get_or_create(user=request.user)
@@ -1102,7 +1237,7 @@ def claim_quest_view(request, quest_id):
         "status": "ok",
         "new_balance": wallet.coins,
         "total_earned": wallet.total_earned,
-        "message": f"🎯 '{quest.title}' tamamlandı! +{quest.reward_coins} Coin qazandınız!",
+        "message": _t_msg("quest_claimed", lang, title=quest.title, amount=quest.reward_coins),
     })
 
 
@@ -1712,6 +1847,7 @@ def admin_all_locations_view(request):
 # -----------------------------
 @login_required
 def reward_arrival_view(request):
+    lang = _get_user_lang(request)
     if request.method == "POST":
         if request.body:
             try:
@@ -1723,9 +1859,9 @@ def reward_arrival_view(request):
                 if None not in (u_lat, u_lng, d_lat, d_lng):
                     dist = _haversine_meters(float(u_lat), float(u_lng), float(d_lat), float(d_lng))
                     if dist > 75:
-                        return JsonResponse({"status": "error", "message": "Məqsədə hələ çatmamısınız."}, status=400)
+                        return JsonResponse({"status": "error", "message": _t_msg("arrival_not_reached", lang)}, status=400)
             except (ValueError, TypeError, json.JSONDecodeError):
-                return JsonResponse({"status": "error", "message": "Yanlış məlumat formatı"}, status=400)
+                return JsonResponse({"status": "error", "message": "Invalid payload"}, status=400)
 
         now = timezone.now()
         with transaction.atomic():
@@ -1733,7 +1869,7 @@ def reward_arrival_view(request):
             if wallet.last_arrival_reward and (now - wallet.last_arrival_reward) < timedelta(minutes=5):
                 return JsonResponse({
                     "status": "cooldown",
-                    "message": "Çatma mükafatını yenidən almaq üçün bir az gözləyin."
+                    "message": _t_msg("arrival_cooldown", lang),
                 }, status=429)
 
             wallet.last_arrival_reward = now
@@ -1743,7 +1879,7 @@ def reward_arrival_view(request):
             "status": "success",
             "new_balance": wallet.coins,
             "total_earned": wallet.total_earned,
-            "message": "🏁 Təbriklər! Məqsədə çatdınız və +15 Coin qazandınız!"
+            "message": _t_msg("arrival_rewarded", lang),
         })
     return JsonResponse({"status": "error"}, status=400)
 
@@ -1852,12 +1988,13 @@ def get_coins(request):
 # -----------------------------
 @login_required
 def collect_coin(request, coin_id):
+    lang = _get_user_lang(request)
     if request.method == "POST":
         try:
             try:
                 coin = Coin.objects.get(id=coin_id)
             except Coin.DoesNotExist:
-                return JsonResponse({"status": "error", "message": "Məkan tapılmadı"}, status=404)
+                return JsonResponse({"status": "error", "message": _t_msg("spot_not_found", lang)}, status=404)
 
             # Konum gönderildiyse mesafeyi sunucu tarafında da doğrula
             if request.body:
@@ -1876,10 +2013,10 @@ def collect_coin(request, coin_id):
                                 "status": "error",
                                 "distance": round(distance),
                                 "required_radius": allowed_radius,
-                                "message": f"Bu məkandan coin almaq üçün {allowed_radius}m daxilində olmalısınız (hazırda ~{round(distance)}m uzaqdasınız)."
+                                "message": _t_msg("too_far", lang, radius=allowed_radius, dist=round(distance)),
                             }, status=400)
                 except (ValueError, TypeError, json.JSONDecodeError):
-                    return JsonResponse({"status": "error", "message": "Yanlış məlumat formatı"}, status=400)
+                    return JsonResponse({"status": "error", "message": "Invalid payload"}, status=400)
 
             today = timezone.localdate()
             with transaction.atomic():
@@ -1891,7 +2028,7 @@ def collect_coin(request, coin_id):
                 if not visit_created:
                     return JsonResponse({
                         "status": "error",
-                        "message": "Bu məkanı bu gün artıq ziyarət etmisiniz! Sabah yenidən sayılacaq."
+                        "message": _t_msg("already_visited_today", lang),
                     }, status=400)
 
                 already_collected = CollectedCoin.objects.filter(user=request.user, coin=coin).exists()
@@ -1900,10 +2037,10 @@ def collect_coin(request, coin_id):
                 if not already_collected:
                     coin_amount = getattr(coin, 'amount', 15)
                     CollectedCoin.objects.create(user=request.user, coin=coin)
-                    msg = f"🎉 '{coin.name}' ziyarət edildi! +{coin_amount} Coin qazandınız!"
+                    msg = _t_msg("coin_collected", lang, name=coin.name, amount=coin_amount)
                 else:
                     coin_amount = 5
-                    msg = f"🧭 '{coin.name}' gündəlik ziyarət qeydə alındı! +{coin_amount} Coin"
+                    msg = _t_msg("daily_visit_collected", lang, name=coin.name, amount=coin_amount)
 
                 wallet.add_coins(coin_amount)
 
@@ -2293,10 +2430,11 @@ def claim_quest_view(request, quest_id):
     start_dt, period_key = _get_period_bounds(quest.period)
     progress = _calculate_quest_progress(request.user, quest, start_dt)
 
+    lang = _get_user_lang(request)
     if progress < quest.target_count:
         return JsonResponse({
             "status": "error",
-            "message": "Tapşırıq hələ tamamlanmayıb.",
+            "message": _t_msg("quest_not_done", lang),
         }, status=400)
 
     with transaction.atomic():
@@ -2308,7 +2446,7 @@ def claim_quest_view(request, quest_id):
         if not created:
             return JsonResponse({
                 "status": "error",
-                "message": "Bu tapşırığın mükafatını artıq almısınız.",
+                "message": _t_msg("quest_already_claimed", lang),
             }, status=400)
 
         wallet, _ = CoinWallet.objects.select_for_update().get_or_create(user=request.user)
@@ -2318,7 +2456,7 @@ def claim_quest_view(request, quest_id):
         "status": "ok",
         "new_balance": wallet.coins,
         "total_earned": wallet.total_earned,
-        "message": f"🎯 '{quest.title}' tamamlandı! +{quest.reward_coins} Coin qazandınız!",
+        "message": _t_msg("quest_claimed", lang, title=quest.title, amount=quest.reward_coins),
     })
 
 
@@ -2977,11 +3115,12 @@ def service_worker_view(request):
 # -----------------------------
 # Android Tətbiq Versiya Yoxlaması (Avtomatik Yeniləmə Bildirişi)
 # -----------------------------
-LATEST_APK_VERSION_CODE = 20
-LATEST_APK_VERSION_NAME = "1.9.1"
+LATEST_APK_VERSION_CODE = 21
+LATEST_APK_VERSION_NAME = "1.9.2"
 LATEST_APK_CHANGELOG = (
-    "• Arxa plan xidməti bağlansa belə Android WorkManager ilə hər 15 dəqiqədən bir bölgəsəl bildirişlər gəlir\n"
-    "• Tətbiq tamamilə bağlı olduqda belə Admin bildirişləri və məkana fokuslanma aktivdir"
+    "• Antalya — Manavgat şəhərinə 16 yeni məkan və coin əlavə edildi\n"
+    "• Dil seçimi əlavə edildi: Azərbaycan (AZ), Türkçe (TR) və English (EN)\n"
+    "• Standart bildirişlər seçilmiş dilə uyğun göstərilir"
 )
 
 
@@ -3000,6 +3139,7 @@ def app_version_view(request):
 # -----------------------------
 PRESET_REGIONS = [
     {"key": "xankendi", "name": "Xankəndi", "lat": 39.8155, "lng": 46.7519, "radius_km": 15},
+    {"key": "manavgat", "name": "Antalya - Manavgat", "lat": 36.7865, "lng": 31.4418, "radius_km": 20},
     {"key": "baki", "name": "Bakı", "lat": 40.4093, "lng": 49.8671, "radius_km": 25},
     {"key": "susa", "name": "Şuşa", "lat": 39.7601, "lng": 46.7499, "radius_km": 10},
     {"key": "gence", "name": "Gəncə", "lat": 40.6828, "lng": 46.3606, "radius_km": 15},
@@ -3423,13 +3563,15 @@ def admin_gift_coins_view(request):
     target_profile = getattr(target_user, "profile", None)
     display_name = target_profile.display_name if target_profile else target_user.username
 
+    target_lang = _get_user_lang(None, target_user=target_user)
+    gift_title = _t_msg("gift_title", target_lang, amount=amount)
     gift_body = (
-        f"Admin sənə +{amount} Hədiyyə Coin göndərdi! 💬 \"{note}\""
+        _t_msg("gift_body_note", target_lang, amount=amount, note=note)
         if note
-        else f"Admin sənə +{amount} Hədiyyə Coin göndərdi! Balansına avtomatik əlavə olundu."
+        else _t_msg("gift_body_default", target_lang, amount=amount)
     )
     PushNotification.objects.create(
-        title=f"🎁 +{amount} Hədiyyə Coin Qazandın!",
+        title=gift_title,
         body=gift_body,
         target_type="user",
         target_user=target_user,
@@ -3522,7 +3664,7 @@ def submit_user_report_view(request):
 
     return JsonResponse({
         "status": "ok",
-        "message": "Müraciətiniz adminə göndərildi. Təşəkkür edirik.",
+        "message": _t_msg("report_sent", _get_user_lang(request)),
         "report": {
             "id": report.id,
             "category_label": cat_label,

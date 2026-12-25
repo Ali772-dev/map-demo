@@ -166,6 +166,20 @@
             <button type="button" id="reset-north-btn" class="map-layer-tool-btn">🧭 Şimal (0°)</button>
         </div>
         <div class="map-layers-divider"></div>
+        <div class="map-layers-title" style="display:flex; align-items:center; gap:6px;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="2" y1="12" x2="22" y2="12"></line>
+                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+            </svg>
+            <span data-i18n="lang_label">Dil / Language</span>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-top:6px;">
+            <button type="button" class="map-layer-tool-btn lang-opt-btn" data-lang="az" onclick="setAppLanguage('az')">AZ</button>
+            <button type="button" class="map-layer-tool-btn lang-opt-btn" data-lang="tr" onclick="setAppLanguage('tr')">TR</button>
+            <button type="button" class="map-layer-tool-btn lang-opt-btn" data-lang="en" onclick="setAppLanguage('en')">EN</button>
+        </div>
+        <div class="map-layers-divider"></div>
         <div class="map-layers-title">📴 Xankəndi Offline</div>
         <div id="offline-pack-status" class="offline-pack-status">Xankəndi küçələri (~1.5 MB) telefon yaddaşına yüklənir</div>
         <div class="map-layers-tools" style="margin-top:6px;">
@@ -502,6 +516,7 @@
                 <label class="admin-field-label">Hədəf Bölgə / Kütlə</label>
                 <select id="admin-notif-target-mode" class="form-control" onchange="onAdminNotifTargetChange()">
                     <option value="region:xankendi">📍 Yalnız Xankəndi (15 km)</option>
+                    <option value="region:manavgat">📍 Yalnız Antalya - Manavgat (20 km)</option>
                     <option value="region:baki">📍 Yalnız Bakı (25 km)</option>
                     <option value="region:susa">📍 Yalnız Şuşa (10 km)</option>
                     <option value="region:gence">📍 Yalnız Gəncə (15 km)</option>
@@ -707,8 +722,9 @@
         const userFrameUrl = "{{ user_frame_url|escapejs }}";
         const defaultAvatarUrl = "{% static 'locations/maps-and-flags.png' %}";
         let shareLiveLocation = {{ user_share_live_location|yesno:"true,false" }};
+        let currentAppLang = "{{ user_language|default:'az'|escapejs }}";
     </script>
-    <script src="{% static 'locations/map.js' %}?v=nav28"></script>
+    <script src="{% static 'locations/map.js' %}?v=nav29"></script>
     <script src="{% static 'locations/offline_xankendi.js' %}?v=nav22"></script>
     <script
         src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places,geometry,routes,marker&callback=initMap"

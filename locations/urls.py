@@ -45,6 +45,7 @@ urlpatterns = [
     path('quests/', views.quests_view, name='quests'),
     path('quests/<int:quest_id>/claim/', views.claim_quest_view, name='claim_quest'),
     path('live-state/', views.live_state_view, name='live_state'),
+    path('set-language/', views.set_language_view, name='set_language'),
     path('download-apk/', views.download_apk_view, name='download_apk'),
     path('app-version/', views.app_version_view, name='app_version'),
 

@@ -52,6 +52,7 @@ class BackgroundExplorerService : Service(), LocationListener {
         const val KEY_VISITED_TODAY = "visited_today_keys"
         const val KEY_PENDING_VISITS = "pending_visits_json"
         const val KEY_ENABLED = "bg_explorer_enabled_v3"
+        const val KEY_APP_LANG = "app_lang"
 
         const val CHANNEL_BG = "geoquest_bg_explorer_v4"
         const val CHANNEL_REWARD = "geoquest_coin_rewards"
@@ -193,17 +194,37 @@ class BackgroundExplorerService : Service(), LocationListener {
             this, 11, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val rawText = "👁️ Böyük Qardaş səni izləyir — məkana çatanda coinini özü verəcək"
+        val lang = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_APP_LANG, "az") ?: "az"
+        val (notifTitle, rawText, boldPhrase, stopLabel) = when (lang) {
+            "tr" -> arrayOf(
+                "GeoQuest arka planda çalışıyor",
+                "Büyük Kardeş seni izliyor — mekana ulaştığında coinini otomatik verecek",
+                "Büyük Kardeş",
+                "Devre dışı bırak"
+            )
+            "en" -> arrayOf(
+                "GeoQuest is running in background",
+                "Big Brother is watching — coins will be awarded automatically on arrival",
+                "Big Brother",
+                "Disable"
+            )
+            else -> arrayOf(
+                "GeoQuest arxa planda işləyir",
+                "Böyük Qardaş səni izləyir — məkana çatanda coinini özü verəcək",
+                "Böyük Qardaş",
+                "Devrə xarici burax"
+            )
+        }
         val statusText = SpannableString(rawText).apply {
-            val start = rawText.indexOf("Böyük Qardaş")
+            val start = rawText.indexOf(boldPhrase)
             if (start >= 0) {
-                setSpan(StyleSpan(Typeface.BOLD), start, start + "Böyük Qardaş".length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(StyleSpan(Typeface.BOLD), start, start + boldPhrase.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }
 
         return NotificationCompat.Builder(this, CHANNEL_BG)
             .setSmallIcon(R.drawable.ic_nav_straight)
-            .setContentTitle("GeoQuest arxa planda işləyir")
+            .setContentTitle(notifTitle)
             .setContentText(statusText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(statusText))
             .setContentIntent(openPending)
@@ -213,7 +234,7 @@ class BackgroundExplorerService : Service(), LocationListener {
             .setShowWhen(false)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .addAction(0, "Devrə xarici burax", stopPending)
+            .addAction(0, stopLabel, stopPending)
             .build()
     }
 
@@ -636,11 +657,28 @@ class BackgroundExplorerService : Service(), LocationListener {
             this, 200 + spotId, openIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val title = "🪙 +$amount Coin! $spotName ziyarət edildi!"
-        val body = if (syncedOnline) {
-            "Təbrik edirik! Coin balansınıza və tapşırıqlarınıza avtomatik əlavə olundu."
-        } else {
-            "Offline ziyarət qeydə alındı! İnternet gələndə +$amount Coin avtomatik köçürüləcək."
+        val lang = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_APP_LANG, "az") ?: "az"
+        val title = when (lang) {
+            "tr" -> "+$amount Coin! $spotName ziyaret edildi!"
+            "en" -> "+$amount Coins! Visited $spotName!"
+            else -> "+$amount Coin! $spotName ziyarət edildi!"
+        }
+        val body = when (lang) {
+            "tr" -> if (syncedOnline) {
+                "Tebrikler! Coin bakiyenize ve görevlerinize otomatik olarak eklendi."
+            } else {
+                "Çevrimdışı ziyaret kaydedildi! İnternet geldiğinde +$amount Coin otomatik aktarılacak."
+            }
+            "en" -> if (syncedOnline) {
+                "Congratulations! Coins were automatically added to your balance and quests."
+            } else {
+                "Offline visit recorded! +$amount Coins will sync automatically once online."
+            }
+            else -> if (syncedOnline) {
+                "Təbrik edirik! Coin balansınıza və tapşırıqlarınıza avtomatik əlavə olundu."
+            } else {
+                "Offline ziyarət qeydə alındı! İnternet gələndə +$amount Coin avtomatik köçürüləcək."
+            }
         }
 
         val notif = NotificationCompat.Builder(this, CHANNEL_REWARD)

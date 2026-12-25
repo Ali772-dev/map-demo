@@ -158,9 +158,15 @@ class Profile(models.Model):
     active_badge = models.ForeignKey(ShopItem, on_delete=models.SET_NULL, null=True, blank=True, related_name='active_badge_profiles', verbose_name="Aktiv Ünvan (Köhnə)")
     active_title_key = models.CharField(max_length=60, blank=True, verbose_name="Aktiv Nailiyyət Ünvanı")
     owned_items = models.ManyToManyField(ShopItem, blank=True, related_name='owners', verbose_name="Satın Alınmış Mağaza Məhsulları")
+    LANGUAGE_CHOICES = [
+        ('az', 'Azərbaycan'),
+        ('tr', 'Türkçe'),
+        ('en', 'English'),
+    ]
     latitude = models.FloatField(null=True, blank=True)
     longitude = models.FloatField(null=True, blank=True)
     share_live_location = models.BooleanField(default=False, verbose_name="Canlı Konumu Dostlarla Paylaş")
+    language = models.CharField(max_length=5, choices=LANGUAGE_CHOICES, default='az', verbose_name="Dil")
 
     def save(self, *args, **kwargs):
         if not self.public_id:

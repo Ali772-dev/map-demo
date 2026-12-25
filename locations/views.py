@@ -4465,6 +4465,12 @@ def mystery_box_view(request):
     today = timezone.localdate()
     box = DailyMysteryBox.objects.select_related("spot").filter(user=request.user, box_date=today).first()
 
+    # Əgər bu günün qutusu hələ açılmayıbsa və əvvəlcədən yedək parkda yaranıbsa,
+    # amma indi Admin xüsusi Gizli Qutu nöqtələri əlavə edibsə, qutunu həmin nöqtələrdən birinə köçür!
+    if box and not box.is_opened and box.spot_id is not None and MysteryBoxSpawnPoint.objects.filter(is_active=True).exists():
+        box.delete()
+        box = None
+
     if not box:
         user_lat = None
         user_lng = None

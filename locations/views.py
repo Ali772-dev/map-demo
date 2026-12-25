@@ -26,6 +26,7 @@ from .models import (
     ShopItem,
     PurchaseHistory,
     Coin,
+    SpotStaySession,
     CollectedCoin,
     SpotVisit,
     Quest,
@@ -1807,6 +1808,9 @@ def admin_add_spot_view(request):
         lng = float(payload.get("lng"))
         amount = max(1, min(10000, int(payload.get("amount", 20))))
         radius_meters = max(10, min(500, int(payload.get("radius_meters", 50))))
+        default_stay = 5 if category == "restaurant" else 0
+        raw_stay = payload.get("min_stay_minutes", default_stay)
+        min_stay_minutes = max(0, min(180, int(raw_stay if raw_stay != "" and raw_stay is not None else default_stay)))
     except (ValueError, TypeError, json.JSONDecodeError):
         return JsonResponse({"status": "error", "message": "Məlumatları düzgün daxil edin."}, status=400)
 
@@ -1825,10 +1829,11 @@ def admin_add_spot_view(request):
         longitude=lng,
         amount=amount,
         radius_meters=radius_meters,
+        min_stay_minutes=min_stay_minutes,
     )
     return JsonResponse({
         "status": "ok",
-        "message": f"🛡️ '{spot.name}' (+{spot.amount} Coin) xəritəyə əlavə olundu!",
+        "message": f"'{spot.name}' (+{spot.amount} Coin) xəritəyə əlavə olundu.",
         "spot": {
             "id": spot.id,
             "name": spot.name,
@@ -1839,11 +1844,34 @@ def admin_add_spot_view(request):
             "photo_url": spot.photo_url,
             "amount": spot.amount,
             "radius_meters": spot.radius_meters,
+            "min_stay_minutes": spot.min_stay_minutes,
             "lat": float(spot.latitude),
             "lng": float(spot.longitude),
             "collected": False,
             "visited_today": False,
         },
+    })
+
+
+@login_required
+def admin_update_spot_stay_view(request, coin_id):
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+    spot = get_object_or_404(Coin, id=coin_id)
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+        mins = max(0, min(180, int(payload.get("min_stay_minutes", 0))))
+    except (ValueError, TypeError, json.JSONDecodeError):
+        return JsonResponse({"status": "error", "message": "Düzgün dəqiqə daxil edin (0-180)."}, status=400)
+
+    spot.min_stay_minutes = mins
+    spot.save(update_fields=["min_stay_minutes"])
+    return JsonResponse({
+        "status": "ok",
+        "min_stay_minutes": mins,
+        "message": f"'{spot.name}' üçün minimum qalma müddəti {mins} dəqiqə olaraq yeniləndi.",
     })
 
 
@@ -2040,6 +2068,7 @@ def get_coins(request):
                 'photo_url': c.photo_url,
                 'amount': c.amount,
                 'radius_meters': c.radius_meters,
+                'min_stay_minutes': int(c.min_stay_minutes or 0),
                 'lat': float(c.latitude),
                 'lng': float(c.longitude),
                 'collected': c.id in collected_ids,
@@ -2086,6 +2115,42 @@ def collect_coin(request, coin_id):
                     return JsonResponse({"status": "error", "message": "Invalid payload"}, status=400)
 
             today = timezone.localdate()
+            # Restoran/kafe və ya admin tərəfindən minimum qalma müddəti təyin edilən məkanlar
+            min_stay_min = int(getattr(coin, "min_stay_minutes", 0) or 0)
+            if min_stay_min > 0 and not SpotVisit.objects.filter(user=request.user, coin=coin, visit_date=today).exists():
+                now_ts = timezone.now()
+                required_sec = min_stay_min * 60
+                session, created = SpotStaySession.objects.get_or_create(
+                    user=request.user,
+                    coin=coin,
+                    defaults={"started_at": now_ts},
+                )
+                if not created and (now_ts - session.last_seen_at) > timedelta(minutes=15):
+                    # Köhnə / yarımçıq sessiyanı sıfırla (önündən keçib saatlar sonra gələ bilməsin)
+                    session.started_at = now_ts
+                session.last_seen_at = now_ts
+                session.save(update_fields=["started_at", "last_seen_at"])
+
+                elapsed_sec = int((now_ts - session.started_at).total_seconds())
+                if elapsed_sec < required_sec:
+                    rem = required_sec - elapsed_sec
+                    rem_m, rem_s = divmod(rem, 60)
+                    wait_msg_map = {
+                        "az": f"Bu məkandan coin almaq üçün ən azı {min_stay_min} dəqiqə burada qalmalısınız (qalan vaxt: {rem_m} dəq {rem_s} san).",
+                        "tr": f"Bu mekandan coin almak için en az {min_stay_min} dakika burada kalmalısınız (kalan süre: {rem_m} dk {rem_s} sn).",
+                        "en": f"Please stay at this location for at least {min_stay_min} minutes to earn coins (remaining: {rem_m}m {rem_s}s).",
+                    }
+                    return JsonResponse({
+                        "status": "waiting",
+                        "min_stay_minutes": min_stay_min,
+                        "elapsed_seconds": elapsed_sec,
+                        "required_seconds": required_sec,
+                        "remaining_seconds": rem,
+                        "message": wait_msg_map.get(lang, wait_msg_map["az"]),
+                    }, status=202)
+                else:
+                    session.delete()
+
             with transaction.atomic():
                 _, visit_created = SpotVisit.objects.get_or_create(
                     user=request.user,
@@ -3084,6 +3149,9 @@ def admin_add_spot_view(request):
         lng = float(payload.get("lng"))
         amount = max(1, min(10000, int(payload.get("amount", 20))))
         radius_meters = max(10, min(500, int(payload.get("radius_meters", 50))))
+        default_stay = 5 if category == "restaurant" else 0
+        raw_stay = payload.get("min_stay_minutes", default_stay)
+        min_stay_minutes = max(0, min(180, int(raw_stay if raw_stay != "" and raw_stay is not None else default_stay)))
     except (ValueError, TypeError, json.JSONDecodeError):
         return JsonResponse({"status": "error", "message": "Məlumatları düzgün daxil edin."}, status=400)
 
@@ -3102,10 +3170,11 @@ def admin_add_spot_view(request):
         longitude=lng,
         amount=amount,
         radius_meters=radius_meters,
+        min_stay_minutes=min_stay_minutes,
     )
     return JsonResponse({
         "status": "ok",
-        "message": f"🛡️ '{spot.name}' (+{spot.amount} Coin) xəritəyə əlavə olundu!",
+        "message": f"'{spot.name}' (+{spot.amount} Coin) xəritəyə əlavə olundu.",
         "spot": {
             "id": spot.id,
             "name": spot.name,
@@ -3116,11 +3185,34 @@ def admin_add_spot_view(request):
             "photo_url": spot.photo_url,
             "amount": spot.amount,
             "radius_meters": spot.radius_meters,
+            "min_stay_minutes": spot.min_stay_minutes,
             "lat": float(spot.latitude),
             "lng": float(spot.longitude),
             "collected": False,
             "visited_today": False,
         },
+    })
+
+
+@login_required
+def admin_update_spot_stay_view(request, coin_id):
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+    spot = get_object_or_404(Coin, id=coin_id)
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+        mins = max(0, min(180, int(payload.get("min_stay_minutes", 0))))
+    except (ValueError, TypeError, json.JSONDecodeError):
+        return JsonResponse({"status": "error", "message": "Düzgün dəqiqə daxil edin (0-180)."}, status=400)
+
+    spot.min_stay_minutes = mins
+    spot.save(update_fields=["min_stay_minutes"])
+    return JsonResponse({
+        "status": "ok",
+        "min_stay_minutes": mins,
+        "message": f"'{spot.name}' üçün minimum qalma müddəti {mins} dəqiqə olaraq yeniləndi.",
     })
 
 
@@ -3240,12 +3332,12 @@ def service_worker_view(request):
 # -----------------------------
 # Android Tətbiq Versiya Yoxlaması (Avtomatik Yeniləmə Bildirişi)
 # -----------------------------
-LATEST_APK_VERSION_CODE = 21
-LATEST_APK_VERSION_NAME = "1.9.2"
+LATEST_APK_VERSION_CODE = 22
+LATEST_APK_VERSION_NAME = "1.9.3"
 LATEST_APK_CHANGELOG = (
-    "• Antalya — Manavgat şəhərinə 16 yeni məkan və coin əlavə edildi\n"
-    "• Dil seçimi əlavə edildi: Azərbaycan (AZ), Türkçe (TR) və English (EN)\n"
-    "• Standart bildirişlər seçilmiş dilə uyğun göstərilir"
+    "• Restoran və kafe məkanlarında minimum qalma müddəti (varsayılan 5 dəqiqə) əlavə edildi\n"
+    "• Admin hər məkan üçün qalma müddətini (dəqiqə) xəritədən təyin edə bilir\n"
+    "• Arxa plan kəşfi də restoran qalma müddətini dəqiq izləyir"
 )
 
 

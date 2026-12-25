@@ -217,9 +217,23 @@ class Coin(models.Model):
     longitude = models.FloatField()
     amount = models.IntegerField(default=15, verbose_name="Coin Mükafatı")
     radius_meters = models.PositiveIntegerField(default=45, verbose_name="Yığılma Radiusu (metr)")
+    min_stay_minutes = models.PositiveIntegerField(default=0, verbose_name="Minimum Qalma Müddəti (dəq)")
 
     def __str__(self):
         return f"{self.name} ({self.get_category_display()} · {self.amount} Coin)"
+
+
+class SpotStaySession(models.Model):
+    """Restoran/kafe kimi məkanlarda minimum qalma müddətini (məs: 5 dəq) server tərəfində ölçür."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='spot_stays')
+    coin = models.ForeignKey(Coin, on_delete=models.CASCADE, related_name='stay_sessions')
+    started_at = models.DateTimeField(auto_now_add=True)
+    last_seen_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ('user', 'coin')
+        verbose_name = "Məkan Qalma Sessiyası"
+        verbose_name_plural = "Məkan Qalma Sessiyaları"
 
 
 class CollectedCoin(models.Model):

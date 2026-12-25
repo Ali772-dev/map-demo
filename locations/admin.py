@@ -66,7 +66,7 @@ class PurchaseHistoryAdmin(admin.ModelAdmin):
 
 @admin.register(Coin)
 class CoinAdmin(admin.ModelAdmin):
-    list_display = ('name', 'category', 'amount', 'radius_meters', 'latitude', 'longitude')
+    list_display = ('name', 'category', 'amount', 'radius_meters', 'min_stay_minutes', 'latitude', 'longitude')
     list_filter = ('category',)
     search_fields = ('name', 'address', 'description')
 

@@ -1604,6 +1604,18 @@ function updateSidebar(marker) {
     if (descEl) { descEl.style.display = "none"; descEl.textContent = ""; }
     if (checkinBtn) { checkinBtn.style.display = "none"; }
     if (removeMarkerBtn) { removeMarkerBtn.style.display = "inline-flex"; }
+    const adminStayBox = document.getElementById("admin-edit-stay-box");
+    const adminStayInput = document.getElementById("admin-edit-stay-input");
+    const adminStaySaveBtn = document.getElementById("admin-save-stay-btn");
+    if (adminStayBox) {
+        if (typeof isSuperuser !== "undefined" && isSuperuser) {
+            adminStayBox.style.display = "flex";
+            if (adminStayInput) adminStayInput.value = String(spot.min_stay_minutes || 0);
+            if (adminStaySaveBtn) adminStaySaveBtn.onclick = () => adminUpdateSpotStay(spot);
+        } else {
+            adminStayBox.style.display = "none";
+        }
+    }
     if (adminDeleteBtn) { adminDeleteBtn.style.display = "none"; }
     if (adminAddBox && typeof isSuperuser !== "undefined" && isSuperuser) {
         adminAddBox.style.display = "block";
@@ -2650,12 +2662,16 @@ function openSpotSidebar(spot) {
 
     if (badgesDiv) {
         badgesDiv.style.display = "flex";
+        const stayBadge = (spot.min_stay_minutes && spot.min_stay_minutes > 0)
+            ? `<span class="spot-pill">Min. qalma: ${spot.min_stay_minutes} dəq</span>`
+            : "";
         badgesDiv.innerHTML = `
             <span class="spot-pill">${escapeHtml(spot.category_label || meta.label)}</span>
             ${spot.collected
                 ? `<span class="spot-pill visited">Ziyarət edildi</span>`
                 : `<span class="spot-pill reward">+${spot.amount} Coin Mükafat</span>`
             }
+            ${stayBadge}
         `;
     }
 
@@ -2677,6 +2693,18 @@ function openSpotSidebar(spot) {
     }
     if (adminAddBox) {
         adminAddBox.style.display = "none";
+    }
+    const adminStayBox = document.getElementById("admin-edit-stay-box");
+    const adminStayInput = document.getElementById("admin-edit-stay-input");
+    const adminStaySaveBtn = document.getElementById("admin-save-stay-btn");
+    if (adminStayBox) {
+        if (typeof isSuperuser !== "undefined" && isSuperuser) {
+            adminStayBox.style.display = "flex";
+            if (adminStayInput) adminStayInput.value = String(spot.min_stay_minutes || 0);
+            if (adminStaySaveBtn) adminStaySaveBtn.onclick = () => adminUpdateSpotStay(spot);
+        } else {
+            adminStayBox.style.display = "none";
+        }
     }
     if (adminDeleteBtn) {
         if (typeof isSuperuser !== "undefined" && isSuperuser) {
@@ -2757,7 +2785,19 @@ function collectCoin(spot, userPos = null, manualAttempt = false) {
             return data;
         })
         .then(data => {
-            if (!data || data.status !== "ok") return;
+            if (!data) return;
+            if (data.status === "waiting") {
+                collectingCoins.delete(spot.id);
+                if (manualAttempt || !spot._stayNotified) {
+                    spot._stayNotified = true;
+                    if (data.message) showTopNotification(data.message, "info");
+                }
+                return;
+            }
+            if (data.status !== "ok") {
+                collectingCoins.delete(spot.id);
+                return;
+            }
             spot.collected = true;
             spot.visited_today = true;
             if (spot.marker) {
@@ -3028,6 +3068,7 @@ function adminSaveSpotFromMarker(marker) {
     const category = document.getElementById("admin-spot-category")?.value || "historical";
     const amount = parseInt(document.getElementById("admin-spot-amount")?.value || "20", 10);
     const radius_meters = parseInt(document.getElementById("admin-spot-radius")?.value || "50", 10);
+    const min_stay_minutes = parseInt(document.getElementById("admin-spot-min-stay")?.value || (category === "restaurant" ? "5" : "0"), 10);
     const description = (document.getElementById("admin-spot-desc")?.value || "").trim();
     const address = (document.getElementById("place-address")?.textContent || "").trim();
 
@@ -3042,6 +3083,7 @@ function adminSaveSpotFromMarker(marker) {
             category,
             amount,
             radius_meters,
+            min_stay_minutes,
             description,
             address,
             lat: pos.lat,
@@ -3328,6 +3370,7 @@ function adminSaveSpotFromMarker(marker) {
     const category = document.getElementById("admin-spot-category")?.value || "historical";
     const amount = parseInt(document.getElementById("admin-spot-amount")?.value || "20", 10);
     const radius_meters = parseInt(document.getElementById("admin-spot-radius")?.value || "50", 10);
+    const min_stay_minutes = parseInt(document.getElementById("admin-spot-min-stay")?.value || (category === "restaurant" ? "5" : "0"), 10);
     const description = (document.getElementById("admin-spot-desc")?.value || "").trim();
     const address = (document.getElementById("place-address")?.textContent || "").trim();
 
@@ -3342,6 +3385,7 @@ function adminSaveSpotFromMarker(marker) {
             category,
             amount,
             radius_meters,
+            min_stay_minutes,
             description,
             address,
             lat: pos.lat,
@@ -3503,6 +3547,7 @@ function adminSaveSpotFromMarker(marker) {
     const category = document.getElementById("admin-spot-category")?.value || "historical";
     const amount = parseInt(document.getElementById("admin-spot-amount")?.value || "20", 10);
     const radius_meters = parseInt(document.getElementById("admin-spot-radius")?.value || "50", 10);
+    const min_stay_minutes = parseInt(document.getElementById("admin-spot-min-stay")?.value || (category === "restaurant" ? "5" : "0"), 10);
     const description = (document.getElementById("admin-spot-desc")?.value || "").trim();
     const address = (document.getElementById("place-address")?.textContent || "").trim();
 
@@ -3517,6 +3562,7 @@ function adminSaveSpotFromMarker(marker) {
             category,
             amount,
             radius_meters,
+            min_stay_minutes,
             description,
             address,
             lat: pos.lat,
@@ -4574,3 +4620,38 @@ window.claimGuidedTour = function (tourId) {
         })
         .catch(() => showTopNotification("Server xətası.", "error"));
 };
+
+
+window.onAdminSpotCategoryChange = function (cat) {
+    const stayEl = document.getElementById("admin-spot-min-stay");
+    if (!stayEl) return;
+    stayEl.value = cat === "restaurant" ? "5" : "0";
+};
+
+function adminUpdateSpotStay(spot) {
+    const stayEl = document.getElementById("admin-edit-stay-input");
+    const mins = parseInt(stayEl ? stayEl.value : "0", 10);
+    if (isNaN(mins) || mins < 0 || mins > 180) {
+        showTopNotification("0 ilə 180 arasında dəqiqə daxil edin.", "error");
+        return;
+    }
+    fetch(`/locations/admin-api/update-spot-stay/${spot.id}/`, {
+        method: "POST",
+        headers: {
+            "X-CSRFToken": getCookie("csrftoken"),
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ min_stay_minutes: mins }),
+    })
+        .then(r => r.json())
+        .then(data => {
+            if (data.status === "ok") {
+                spot.min_stay_minutes = data.min_stay_minutes;
+                showTopNotification(data.message);
+                openSpotSidebar(spot);
+            } else {
+                showTopNotification(data.message || "Yenilənmədi.", "error");
+            }
+        })
+        .catch(() => showTopNotification("Server xətası.", "error"));
+}

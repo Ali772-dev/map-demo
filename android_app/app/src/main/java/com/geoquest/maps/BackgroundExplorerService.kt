@@ -51,6 +51,7 @@ class BackgroundExplorerService : Service(), LocationListener {
         const val KEY_LAST_LNG = "last_known_lng"
         const val KEY_VISITED_TODAY = "visited_today_keys"
         const val KEY_PENDING_VISITS = "pending_visits_json"
+        const val KEY_STAY_STARTS = "spot_stay_starts_json"
         const val KEY_ENABLED = "bg_explorer_enabled_v3"
         const val KEY_APP_LANG = "app_lang"
 
@@ -513,7 +514,14 @@ class BackgroundExplorerService : Service(), LocationListener {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val rawSpots = prefs.getString(KEY_SPOTS_JSON, null) ?: return
         val visitedSet = prefs.getStringSet(KEY_VISITED_TODAY, emptySet())?.toMutableSet() ?: mutableSetOf()
+        val stayStarts = try {
+            JSONObject(prefs.getString(KEY_STAY_STARTS, "{}") ?: "{}")
+        } catch (_: Exception) {
+            JSONObject()
+        }
         val todayPrefix = todayKeyPrefix()
+        val nowMs = System.currentTimeMillis()
+        var stayChanged = false
 
         try {
             val arr = JSONArray(rawSpots)
@@ -538,9 +546,30 @@ class BackgroundExplorerService : Service(), LocationListener {
                 if (lat.isNaN() || lng.isNaN()) continue
 
                 val radius = maxOf(obj.optDouble("radius_meters", 50.0), 45.0)
+                val minStayMin = obj.optInt("min_stay_minutes", 0)
                 Location.distanceBetween(userLat, userLng, lat, lng, distResult)
 
                 if (distResult[0] <= radius) {
+                    if (minStayMin > 0) {
+                        val key = spotId.toString()
+                        val startedAt = stayStarts.optLong(key, 0L)
+                        val requiredMs = minStayMin * 60_000L
+                        if (startedAt == 0L || (nowMs - startedAt) > 20 * 60_000L) {
+                            // İlk dəfə daxil oldu: qalma taymerini başlat (həm cihazda, həm serverdə)
+                            stayStarts.put(key, nowMs)
+                            stayChanged = true
+                            postCollectCoinToServer(spotId, userLat, userLng)
+                            continue
+                        }
+                        if ((nowMs - startedAt) < requiredMs) {
+                            // Hələ minimum qalma müddəti dolmayıb
+                            continue
+                        }
+                        // Müddət doldu!
+                        stayStarts.remove(key)
+                        stayChanged = true
+                    }
+
                     val spotName = obj.optString("name", "Turistik Məkan")
                     val amount = obj.optInt("amount", 15)
 
@@ -553,7 +582,18 @@ class BackgroundExplorerService : Service(), LocationListener {
                     }
 
                     showRewardNotification(spotId, spotName, amount, syncedNow)
+                } else if (minStayMin > 0 && distResult[0] > radius + 25.0) {
+                    // Məkandan çıxdısa (sadəcə önündən keçdisə) qalma taymerini sıfırla
+                    val key = spotId.toString()
+                    if (stayStarts.has(key)) {
+                        stayStarts.remove(key)
+                        stayChanged = true
+                    }
                 }
+            }
+
+            if (stayChanged) {
+                prefs.edit().putString(KEY_STAY_STARTS, stayStarts.toString()).apply()
             }
 
             if (visitedChanged) {

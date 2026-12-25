@@ -296,6 +296,7 @@
         [/^(\d+)\s*\/\s*(\d+)\s*məkan kəşf edildi$/, "$1 / $2 mekan keşfedildi", "$1 / $2 places discovered"],
         [/^🎯\s*Yığılma radiusu:\s*(\d+)\s*metr$/, "Toplama yarıçapı: $1 metre", "Collection radius: $1 m"],
         [/^Yığılma radiusu:\s*(\d+)\s*metr$/, "Toplama yarıçapı: $1 metre", "Collection radius: $1 m"],
+        [/^Min\.\s*qalma:\s*(\d+)\s*dəq$/, "Min. kalma: $1 dk", "Min. stay: $1 min"],
         [/^🪙\s*Ziyarət Et &\s*\+(\d+)\s*Coin Al$/, "Ziyaret Et ve +$1 Coin Al", "Visit & Collect +$1 Coins"],
         [/^\+(\d+)\s*Coin Mükafat$/, "+$1 Coin Ödül", "+$1 Coins Reward"],
         [/^🪙\s*\+(\d+)\s*Coin Mükafat$/, "+$1 Coin Ödül", "+$1 Coins Reward"],

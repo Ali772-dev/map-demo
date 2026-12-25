@@ -227,6 +227,11 @@
                 <button type="button" id="sidebar-favorite-btn" class="btn btn-favorite">Favoritə əlavə et</button>
                 <button type="button" id="sidebar-remove-marker-btn" class="btn btn-subtle">Sancağı sil</button>
                 {% if user.is_superuser %}
+                    <div id="admin-edit-stay-box" style="display:none; gap:6px; align-items:center; margin-top:4px; padding:8px; border-radius:10px; background:rgba(212,162,89,0.08); border:1px solid rgba(212,162,89,0.28);">
+                        <span style="font-size:12px; color:var(--text-secondary); white-space:nowrap;">Min. qalma (dəq):</span>
+                        <input type="number" id="admin-edit-stay-input" class="form-control" value="5" min="0" max="180" style="width:74px; height:32px; padding:4px 8px;">
+                        <button type="button" id="admin-save-stay-btn" class="admin-mini-btn" style="height:32px; padding:0 12px; border-color:var(--primary); color:var(--primary);">Saxla</button>
+                    </div>
                     <button type="button" id="admin-delete-spot-btn" class="btn" style="display:none; background:rgba(229,72,77,0.16); color:#f87171; border:1px solid rgba(229,72,77,0.35);">Admin: Bu Məkanı Sil</button>
                 {% endif %}
             </div>
@@ -236,16 +241,17 @@
                 <div style="font-size:13px; font-weight:700; color:#f87171; margin-bottom:10px;">Admin: Buraya Coin / Məkan Əlavə Et</div>
                 <div style="display:flex; flex-direction:column; gap:8px;">
                     <input type="text" id="admin-spot-name" class="form-control" placeholder="Məkan adı (məs: Tarixi Qala)">
-                    <select id="admin-spot-category" class="form-control">
+                    <select id="admin-spot-category" class="form-control" onchange="onAdminSpotCategoryChange(this.value)">
                         <option value="historical">Tarixi Məkan</option>
                         <option value="restaurant">Restoran & Kafe</option>
                         <option value="landmark">Görməli Yer</option>
                         <option value="park">Park & Bulvar</option>
                         <option value="coin">Ümumi Coin</option>
                     </select>
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-                        <input type="number" id="admin-spot-amount" class="form-control" value="20" min="1" max="10000" placeholder="Coin (məs: 20)">
+                    <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px;">
+                        <input type="number" id="admin-spot-amount" class="form-control" value="20" min="1" max="10000" placeholder="Coin">
                         <input type="number" id="admin-spot-radius" class="form-control" value="50" min="10" max="500" placeholder="Radius (m)">
+                        <input type="number" id="admin-spot-min-stay" class="form-control" value="0" min="0" max="180" placeholder="Qalma (dəq)" title="Minimum qalma müddəti (dəqiqə)">
                     </div>
                     <textarea id="admin-spot-desc" class="form-control" rows="2" placeholder="Məkan haqqında qısa təsvir (istəyə bağlı)"></textarea>
                     <button type="button" id="admin-save-spot-btn" class="btn btn-primary" style="background:#dc2626;">Məkanı Xəritəyə Əlavə Et</button>
@@ -748,8 +754,8 @@
         let shareLiveLocation = {{ user_share_live_location|yesno:"true,false" }};
         let currentAppLang = "{{ user_language|default:'az'|escapejs }}";
     </script>
-    <script src="{% static 'locations/i18n.js' %}?v=5"></script>
-    <script src="{% static 'locations/map.js' %}?v=nav32"></script>
+    <script src="{% static 'locations/i18n.js' %}?v=6"></script>
+    <script src="{% static 'locations/map.js' %}?v=nav33"></script>
     <script src="{% static 'locations/offline_xankendi.js' %}?v=nav22"></script>
     <script
         src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places,geometry,routes,marker&callback=initMap"

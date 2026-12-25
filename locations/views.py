@@ -46,6 +46,7 @@ from .models import (
     QuestEvent,
     DailyWalkProgress,
     DailyMysteryBox,
+    MysteryBoxSpawnPoint,
 )
 
 COORD_TOLERANCE = 1e-5
@@ -4480,36 +4481,61 @@ def mystery_box_view(request):
                 user_lat = float(prof.latitude)
                 user_lng = float(prof.longitude)
 
-        all_spots = list(Coin.objects.all())
-        if not all_spots:
-            return JsonResponse({"box": None})
-
-        # 1. Əvvəlcə istifadəçinin 35 km çevrəsindəki TƏHLÜKƏSİZ PARKLARI seç!
-        parks = [s for s in all_spots if s.category == "park"]
-        public_fallback = [s for s in all_spots if s.category in ("landmark", "historical")]
-
-        candidates = []
-        if user_lat is not None and user_lng is not None:
-            local_parks = [s for s in parks if _haversine_meters(user_lat, user_lng, s.latitude, s.longitude) <= 35000]
-            if local_parks:
-                candidates = local_parks
+        # 1. Əvvəlcə Adminin seçdiyi xüsusi Gizli Qutu Nöqtələrinə bax (çakışma sıfır!)
+        all_spawns = list(MysteryBoxSpawnPoint.objects.filter(is_active=True))
+        local_spawns = []
+        if all_spawns:
+            if user_lat is not None and user_lng is not None:
+                local_spawns = [sp for sp in all_spawns if _haversine_meters(user_lat, user_lng, sp.latitude, sp.longitude) <= 35000]
             else:
-                local_public = [s for s in public_fallback if _haversine_meters(user_lat, user_lng, s.latitude, s.longitude) <= 35000]
-                candidates = local_public or parks or public_fallback or all_spots
-        else:
-            candidates = parks or public_fallback or all_spots
+                local_spawns = all_spawns
 
-        chosen = secrets.choice(candidates)
-        reward = secrets.choice([20, 25, 30, 35, 40, 45, 50, 60, 70, 80])
-        box = DailyMysteryBox.objects.create(
-            user=request.user,
-            box_date=today,
-            spot=chosen,
-            place_name=chosen.name,
-            latitude=float(chosen.latitude),
-            longitude=float(chosen.longitude),
-            reward_coins=reward,
-        )
+        if local_spawns:
+            chosen_sp = secrets.choice(local_spawns)
+            lo = max(5, min(int(chosen_sp.min_reward or 20), int(chosen_sp.max_reward or 80)))
+            hi = max(lo, int(chosen_sp.max_reward or 80))
+            step_choices = list(range(lo, hi + 1, 5)) or [lo]
+            reward = secrets.choice(step_choices)
+            box = DailyMysteryBox.objects.create(
+                user=request.user,
+                box_date=today,
+                spot=None,
+                place_name=chosen_sp.name,
+                latitude=float(chosen_sp.latitude),
+                longitude=float(chosen_sp.longitude),
+                reward_coins=reward,
+            )
+        else:
+            all_spots = list(Coin.objects.all())
+            if not all_spots:
+                return JsonResponse({"box": None})
+
+            # 2. Yedək: istifadəçinin 35 km çevrəsindəki TƏHLÜKƏSİZ PARKLARI seç
+            parks = [s for s in all_spots if s.category == "park"]
+            public_fallback = [s for s in all_spots if s.category in ("landmark", "historical")]
+
+            candidates = []
+            if user_lat is not None and user_lng is not None:
+                local_parks = [s for s in parks if _haversine_meters(user_lat, user_lng, s.latitude, s.longitude) <= 35000]
+                if local_parks:
+                    candidates = local_parks
+                else:
+                    local_public = [s for s in public_fallback if _haversine_meters(user_lat, user_lng, s.latitude, s.longitude) <= 35000]
+                    candidates = local_public or parks or public_fallback or all_spots
+            else:
+                candidates = parks or public_fallback or all_spots
+
+            chosen = secrets.choice(candidates)
+            reward = secrets.choice([20, 25, 30, 35, 40, 45, 50, 60, 70, 80])
+            box = DailyMysteryBox.objects.create(
+                user=request.user,
+                box_date=today,
+                spot=chosen,
+                place_name=chosen.name,
+                latitude=float(chosen.latitude),
+                longitude=float(chosen.longitude),
+                reward_coins=reward,
+            )
 
     return JsonResponse({
         "box": {
@@ -4517,10 +4543,79 @@ def mystery_box_view(request):
             "place_name": box.place_name or (box.spot.name if box.spot else "Park"),
             "lat": float(box.latitude),
             "lng": float(box.longitude),
+            "has_spot_below": bool(box.spot_id),
             "is_opened": box.is_opened,
             "reward_coins": box.reward_coins if box.is_opened else None,
         }
     })
+
+
+@login_required
+def admin_mystery_spawns_list_view(request):
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+    items = [
+        {
+            "id": sp.id,
+            "name": sp.name,
+            "lat": float(sp.latitude),
+            "lng": float(sp.longitude),
+            "min_reward": sp.min_reward,
+            "max_reward": sp.max_reward,
+        }
+        for sp in MysteryBoxSpawnPoint.objects.filter(is_active=True)
+    ]
+    return JsonResponse({"status": "ok", "spawns": items})
+
+
+@login_required
+def admin_mystery_spawn_add_view(request):
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+        name = str(payload.get("name", "")).strip()[:140] or "Gizli Qutu Nöqtəsi"
+        lat = float(payload.get("lat"))
+        lng = float(payload.get("lng"))
+        min_r = max(5, min(500, int(payload.get("min_reward", 20))))
+        max_r = max(min_r, min(1000, int(payload.get("max_reward", 80))))
+    except (ValueError, TypeError, json.JSONDecodeError):
+        return JsonResponse({"status": "error", "message": "Məlumatları düzgün daxil edin."}, status=400)
+
+    sp = MysteryBoxSpawnPoint.objects.create(
+        name=name,
+        latitude=lat,
+        longitude=lng,
+        min_reward=min_r,
+        max_reward=max_r,
+        created_by=request.user,
+    )
+    return JsonResponse({
+        "status": "ok",
+        "message": f"'{sp.name}' Gizli Qutu nöqtəsi olaraq əlavə olundu.",
+        "spawn": {
+            "id": sp.id,
+            "name": sp.name,
+            "lat": float(sp.latitude),
+            "lng": float(sp.longitude),
+            "min_reward": sp.min_reward,
+            "max_reward": sp.max_reward,
+        },
+    })
+
+
+@login_required
+def admin_mystery_spawn_delete_view(request, spawn_id):
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+    sp = get_object_or_404(MysteryBoxSpawnPoint, id=spawn_id)
+    name = sp.name
+    sp.delete()
+    return JsonResponse({"status": "ok", "message": f"'{name}' Gizli Qutu nöqtəsi silindi."})
 
 
 @login_required

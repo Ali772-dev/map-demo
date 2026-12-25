@@ -28,6 +28,7 @@ from .models import (
     QuestEvent,
     DailyWalkProgress,
     DailyMysteryBox,
+    MysteryBoxSpawnPoint,
 )
 
 
@@ -172,3 +173,10 @@ admin.site.register(TourRouteClaim)
 admin.site.register(QuestEvent)
 admin.site.register(DailyWalkProgress)
 admin.site.register(DailyMysteryBox)
+
+
+@admin.register(MysteryBoxSpawnPoint)
+class MysteryBoxSpawnPointAdmin(admin.ModelAdmin):
+    list_display = ('name', 'latitude', 'longitude', 'min_reward', 'max_reward', 'is_active', 'created_at')
+    list_filter = ('is_active',)
+    search_fields = ('name',)

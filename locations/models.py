@@ -616,4 +616,25 @@ class DailyMysteryBox(models.Model):
         verbose_name_plural = "Günlük Gizli Qutular"
 
 
+class MysteryBoxSpawnPoint(models.Model):
+    """Admin tərəfindən xəritədə seçilən xüsusi Gizli Qutu çıxma nöqtələri."""
+    name = models.CharField(max_length=140, verbose_name="Nöqtə Adı")
+    latitude = models.FloatField()
+    longitude = models.FloatField()
+    min_reward = models.PositiveIntegerField(default=20)
+    max_reward = models.PositiveIntegerField(default=80)
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='mystery_spawn_points')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = "Gizli Qutu Nöqtəsi"
+        verbose_name_plural = "Gizli Qutu Nöqtələri"
+
+    def __str__(self):
+        return f"{self.name} ({self.latitude:.5f}, {self.longitude:.5f})"
+
+
+
 

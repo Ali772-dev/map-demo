@@ -1098,12 +1098,35 @@ html, body {
     box-shadow: 0 0 0 3px rgba(229, 185, 110, 0.2), 0 10px 24px rgba(0, 0, 0, 0.45);
     cursor: pointer;
     white-space: nowrap;
-    transform: translateY(-44px);
+    transform: translateY(-8px);
     transition: transform 0.16s ease;
 }
 
+.mystery-box-marker.has-spot-below {
+    transform: translateY(-44px);
+}
+
 .mystery-box-marker:hover {
+    transform: translateY(-11px) scale(1.04);
+}
+
+.mystery-box-marker.has-spot-below:hover {
     transform: translateY(-47px) scale(1.04);
+}
+
+.admin-mystery-spawn-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #facc15;
+    border: 2px solid #18181b;
+    box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.32), 0 3px 8px rgba(0, 0, 0, 0.4);
+    cursor: pointer;
+    transition: transform 0.14s ease;
+}
+
+.admin-mystery-spawn-dot:hover {
+    transform: scale(1.3);
 }
 
 .mystery-box-marker::after {

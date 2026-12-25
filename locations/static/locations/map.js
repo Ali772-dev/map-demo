@@ -1621,6 +1621,10 @@ function updateSidebar(marker) {
         if (saveBtn) {
             saveBtn.onclick = () => adminSaveSpotFromMarker(marker);
         }
+        const saveMysteryBtn = document.getElementById("admin-save-mystery-spawn-btn");
+        if (saveMysteryBtn) {
+            saveMysteryBtn.onclick = () => adminSaveMysterySpawnFromMarker(marker);
+        }
     }
     nameEl.textContent = "Yüklənir...";
     addressEl.textContent = "";
@@ -4703,7 +4707,7 @@ function renderMysteryBoxMarker(box) {
         mysteryBoxMarker = null;
     }
     const el = document.createElement("div");
-    el.className = "mystery-box-marker";
+    el.className = `mystery-box-marker${box.has_spot_below ? " has-spot-below" : ""}`;
     const boxLabel = (window.GeoQuestI18n && typeof window.GeoQuestI18n.t === "function")
         ? window.GeoQuestI18n.t("Gizli Qutu")
         : "Gizli Qutu";
@@ -4828,3 +4832,99 @@ function trackWalkingDistanceTick() {
 
 setTimeout(loadDailyMysteryBox, 4500);
 setInterval(trackWalkingDistanceTick, 8000);
+
+
+// ================================
+// ADMIN GİZLİ QUTU NÖQTƏLƏRİ (YALNIZ ADMİN GÖRÜR — SARI KİÇİK DAİRƏ)
+// ================================
+let adminMysterySpawnMarkers = [];
+
+function loadAdminMysterySpawns() {
+    if (typeof isSuperuser === "undefined" || !isSuperuser) return;
+    if (typeof map === "undefined" || !map || !navigator.onLine) return;
+
+    fetch("/locations/admin-api/mystery-spawns/")
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+            if (!data || data.status !== "ok") return;
+            adminMysterySpawnMarkers.forEach(m => { m.map = null; });
+            adminMysterySpawnMarkers = [];
+            (data.spawns || []).forEach(sp => renderAdminMysterySpawnDot(sp));
+        })
+        .catch(() => {});
+}
+
+function renderAdminMysterySpawnDot(sp) {
+    const dot = document.createElement("div");
+    dot.className = "admin-mystery-spawn-dot";
+    dot.title = `Gizli Qutu Nöqtəsi: ${sp.name} (${sp.min_reward}-${sp.max_reward} Coin) — silmək üçün kliklə`;
+
+    const pm = new google.maps.marker.AdvancedMarkerElement({
+        position: { lat: sp.lat, lng: sp.lng },
+        map: map,
+        title: `Gizli Qutu Nöqtəsi: ${sp.name}`,
+        content: dot,
+        zIndex: 420,
+        gmpClickable: true,
+    });
+    pm.addListener("gmp-click", (e) => {
+        if (e && e.domEvent && typeof e.domEvent.stopPropagation === "function") {
+            e.domEvent.stopPropagation();
+        }
+        suppressNextMapClick = true;
+        setTimeout(() => { suppressNextMapClick = false; }, 120);
+        if (confirm(`Gizli Qutu nöqtəsi: '${sp.name}' (${sp.lat.toFixed(5)}, ${sp.lng.toFixed(5)})\n\nBu nöqtəni silmək istəyirsiniz?`)) {
+            fetch(`/locations/admin-api/mystery-spawns/${sp.id}/delete/`, {
+                method: "POST",
+                headers: { "X-CSRFToken": getCookie("csrftoken") },
+            })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.status === "ok") {
+                        pm.map = null;
+                        adminMysterySpawnMarkers = adminMysterySpawnMarkers.filter(m => m !== pm);
+                        showTopNotification(data.message, "info");
+                    }
+                })
+                .catch(() => {});
+        }
+    });
+    adminMysterySpawnMarkers.push(pm);
+}
+
+function adminSaveMysterySpawnFromMarker(marker) {
+    const pos = getMarkerLatLng(marker);
+    if (!pos) return;
+    const name = (document.getElementById("admin-spot-name")?.value || "").trim()
+        || marker.title
+        || "Gizli Qutu Nöqtəsi";
+
+    fetch("/locations/admin-api/mystery-spawns/add/", {
+        method: "POST",
+        headers: {
+            "X-CSRFToken": getCookie("csrftoken"),
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+            name,
+            lat: pos.lat,
+            lng: pos.lng,
+            min_reward: 20,
+            max_reward: 80,
+        }),
+    })
+        .then(r => r.json())
+        .then(data => {
+            if (data.status === "ok" && data.spawn) {
+                showTopNotification(data.message);
+                removeMarker(marker);
+                hideSidebar();
+                renderAdminMysterySpawnDot(data.spawn);
+            } else {
+                showTopNotification(data.message || "Əlavə olunmadı.", "error");
+            }
+        })
+        .catch(() => showTopNotification("Server xətası.", "error"));
+}
+
+setTimeout(loadAdminMysterySpawns, 3000);

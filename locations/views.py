@@ -1000,7 +1000,7 @@ def leaderboard_view(request):
     data = []
     for idx, wallet in enumerate(wallets, start=1):
         profile = getattr(wallet.user, 'profile', None)
-        avatar_url = profile.avatar.url if (profile and profile.avatar) else ""
+        avatar_url = (profile.avatar.url + ("?v=2" if str(profile.avatar.name).endswith("default.png") else "")) if (profile and profile.avatar) else ""
         frame_url = (
             profile.active_frame.image.url
             if (profile and profile.active_frame and profile.active_frame.image)
@@ -1061,7 +1061,7 @@ def nearby_players_view(request):
             "profile_url": f"/locations/u/{p.public_id}/",
             "lat": float(p.latitude),
             "lng": float(p.longitude),
-            "avatar_url": p.avatar.url if p.avatar else "",
+            "avatar_url": (p.avatar.url + ("?v=2" if str(p.avatar.name).endswith("default.png") else "")) if p.avatar else "",
             "frame_url": p.active_frame.image.url if (p.active_frame and p.active_frame.image) else "",
         })
     return JsonResponse({"players": players})
@@ -1832,7 +1832,7 @@ def search_users_view(request):
             "username": p.user.username,
             "display_name": p.display_name,
             "public_id": p.public_id,
-            "avatar_url": p.avatar.url if p.avatar else "",
+            "avatar_url": (p.avatar.url + ("?v=2" if str(p.avatar.name).endswith("default.png") else "")) if p.avatar else "",
             "frame_url": p.active_frame.image.url if (p.active_frame and p.active_frame.image) else "",
             "badge_text": _format_title_key(p.active_title_key),
             "coins": wallet.coins if wallet else 0,
@@ -1985,7 +1985,7 @@ def admin_all_locations_view(request):
             "profile_url": f"/locations/u/{p.public_id}/",
             "lat": float(p.latitude),
             "lng": float(p.longitude),
-            "avatar_url": p.avatar.url if p.avatar else "",
+            "avatar_url": (p.avatar.url + ("?v=2" if str(p.avatar.name).endswith("default.png") else "")) if p.avatar else "",
             "frame_url": p.active_frame.image.url if (p.active_frame and p.active_frame.image) else "",
         })
     return JsonResponse({"players": players})
@@ -2345,7 +2345,7 @@ def leaderboard_view(request):
     data = []
     for idx, wallet in enumerate(wallets, start=1):
         profile = getattr(wallet.user, 'profile', None)
-        avatar_url = profile.avatar.url if (profile and profile.avatar) else ""
+        avatar_url = (profile.avatar.url + ("?v=2" if str(profile.avatar.name).endswith("default.png") else "")) if (profile and profile.avatar) else ""
         frame_url = (
             profile.active_frame.image.url
             if (profile and profile.active_frame and profile.active_frame.image)
@@ -2406,7 +2406,7 @@ def nearby_players_view(request):
             "profile_url": f"/locations/u/{p.public_id}/",
             "lat": float(p.latitude),
             "lng": float(p.longitude),
-            "avatar_url": p.avatar.url if p.avatar else "",
+            "avatar_url": (p.avatar.url + ("?v=2" if str(p.avatar.name).endswith("default.png") else "")) if p.avatar else "",
             "frame_url": p.active_frame.image.url if (p.active_frame and p.active_frame.image) else "",
         })
     return JsonResponse({"players": players})
@@ -3177,7 +3177,7 @@ def search_users_view(request):
             "username": p.user.username,
             "display_name": p.display_name,
             "public_id": p.public_id,
-            "avatar_url": p.avatar.url if p.avatar else "",
+            "avatar_url": (p.avatar.url + ("?v=2" if str(p.avatar.name).endswith("default.png") else "")) if p.avatar else "",
             "frame_url": p.active_frame.image.url if (p.active_frame and p.active_frame.image) else "",
             "badge_text": _format_title_key(p.active_title_key),
             "coins": wallet.coins if wallet else 0,
@@ -3330,7 +3330,7 @@ def admin_all_locations_view(request):
             "profile_url": f"/locations/u/{p.public_id}/",
             "lat": float(p.latitude),
             "lng": float(p.longitude),
-            "avatar_url": p.avatar.url if p.avatar else "",
+            "avatar_url": (p.avatar.url + ("?v=2" if str(p.avatar.name).endswith("default.png") else "")) if p.avatar else "",
             "frame_url": p.active_frame.image.url if (p.active_frame and p.active_frame.image) else "",
         })
     return JsonResponse({"players": players})

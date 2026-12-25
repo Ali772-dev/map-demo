@@ -34,20 +34,50 @@ SECRET_KEY = config(
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = config('DEBUG', default=True, cast=bool)
 
-ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='127.0.0.1,localhost,.trycloudflare.com,.pythonanywhere.com', cast=lambda v: [s.strip() for s in v.split(',') if s.strip()])
-for _h in ('.trycloudflare.com', '.pythonanywhere.com'):
-    if _h not in ALLOWED_HOSTS:
-        ALLOWED_HOSTS.append(_h)
+ALLOWED_HOSTS = config(
+    'ALLOWED_HOSTS',
+    default='127.0.0.1,localhost,alialiyevv07.pythonanywhere.com',
+    cast=lambda v: [s.strip() for s in v.split(',') if s.strip()],
+)
+if 'alialiyevv07.pythonanywhere.com' not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append('alialiyevv07.pythonanywhere.com')
+if DEBUG:
+    for _h in ('.trycloudflare.com',):
+        if _h not in ALLOWED_HOSTS:
+            ALLOWED_HOSTS.append(_h)
+else:
+    ALLOWED_HOSTS = [
+        h for h in ALLOWED_HOSTS
+        if h not in ('*', '.pythonanywhere.com', '.trycloudflare.com')
+    ]
 RENDER_EXTERNAL_HOSTNAME = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
 if RENDER_EXTERNAL_HOSTNAME and RENDER_EXTERNAL_HOSTNAME not in ALLOWED_HOSTS:
     ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
 
 CSRF_TRUSTED_ORIGINS = [
-    "https://*.trycloudflare.com",
-    "https://*.pythonanywhere.com",
-] + [
-    f"https://{h}" for h in ALLOWED_HOSTS if h not in ("127.0.0.1", "localhost", "*", ".trycloudflare.com", ".pythonanywhere.com")
+    f"https://{h}" for h in ALLOWED_HOSTS
+    if h not in ("127.0.0.1", "localhost", "*") and not h.startswith(".")
 ]
+if DEBUG:
+    CSRF_TRUSTED_ORIGINS.append("https://*.trycloudflare.com")
+
+# Security & Upload Hardening
+DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024   # 5 MB
+FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024   # 5 MB
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = 'strict-origin-when-cross-origin'
+X_FRAME_OPTIONS = 'DENY'
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = 'Lax'
+CSRF_COOKIE_SAMESITE = 'Lax'
+
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_SSL_REDIRECT = config('SECURE_SSL_REDIRECT', default=True, cast=bool)
+    SECURE_HSTS_SECONDS = 31536000
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = False
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 GOOGLE_MAPS_API_KEY = config('GOOGLE_MAPS_API_KEY', default='')

@@ -814,13 +814,42 @@ def map_view(request):
 # -----------------------------
 @login_required
 def update_profile(request):
+    from django.utils.http import url_has_allowed_host_and_scheme
+    from django.core.files.base import ContentFile
+    from PIL import Image, UnidentifiedImageError
+    import io
+    import os
+    import uuid
+
     profile, created = Profile.objects.get_or_create(user=request.user)
     
     if request.method == 'POST':
         if 'avatar' in request.FILES:
-            profile.avatar = request.FILES['avatar']
-            profile.save()
-            messages.success(request, "Profil şəkliniz uğurla yeniləndi!")
+            uploaded = request.FILES['avatar']
+            ext = os.path.splitext(uploaded.name or '')[1].lower()
+            allowed_exts = {'.jpg', '.jpeg', '.png', '.webp'}
+            max_bytes = 3 * 1024 * 1024  # 3 MB
+
+            if uploaded.size > max_bytes:
+                messages.error(request, "Profil şəkli maksimum 3 MB ola bilər.")
+            elif ext not in allowed_exts:
+                messages.error(request, "Yalnız JPG, PNG və ya WEBP formatında şəkil yükləyə bilərsiniz.")
+            else:
+                try:
+                    img = Image.open(uploaded)
+                    img.verify()
+                    uploaded.seek(0)
+                    img = Image.open(uploaded)
+                    if img.mode not in ('RGB', 'RGBA'):
+                        img = img.convert('RGBA' if 'transparency' in img.info else 'RGB')
+                    img.thumbnail((800, 800))
+                    buf = io.BytesIO()
+                    img.save(buf, format='WEBP', quality=88)
+                    safe_name = f"avatar_{request.user.id}_{uuid.uuid4().hex[:10]}.webp"
+                    profile.avatar.save(safe_name, ContentFile(buf.getvalue()), save=True)
+                    messages.success(request, "Profil şəkliniz uğurla yeniləndi!")
+                except (UnidentifiedImageError, OSError, ValueError):
+                    messages.error(request, "Etibarsız və ya zədələnmiş şəkil faylı.")
 
         elif 'nickname' in request.POST:
             new_nick = request.POST.get('nickname', '').strip()[:60]
@@ -847,7 +876,11 @@ def update_profile(request):
                     messages.error(request, "Bu çərçivəni aktiv etmək üçün əvvəlcə satın almalısınız.")
 
     next_url = request.POST.get('next') or request.META.get('HTTP_REFERER')
-    if next_url and next_url.startswith('/'):
+    if next_url and url_has_allowed_host_and_scheme(
+        next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
         return redirect(next_url)
     return redirect('locations:map')
 

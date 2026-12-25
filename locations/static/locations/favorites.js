@@ -69,29 +69,62 @@ function addFavoriteDynamic(name, lat, lng, description = "", photo_url = "") {
     const empty = document.getElementById("empty-message");
     if (empty) empty.remove();
 
+    const safeLat = Number.isFinite(Number(lat)) ? String(Number(lat)) : "";
+    const safeLng = Number.isFinite(Number(lng)) ? String(Number(lng)) : "";
+
     const li = document.createElement("li");
 
-    li.innerHTML = `
-        <div class="info">
-            <strong>${name}</strong>
-            <div class="coords">Lat: ${lat}, Lng: ${lng}</div>
-            ${description ? `<div class="description">${description}</div>` : ""}
-            ${photo_url ? `<img src="${photo_url}" class="photo"/>` : ""}
-        </div>
-        <div class="actions">
-            <button class="delete-btn" data-id="">❌</button>
-            <button class="go-map-btn" data-lat="${lat}" data-lng="${lng}">🗺️ Xəritədə göstər</button>
-        </div>
-    `;
+    const infoDiv = document.createElement("div");
+    infoDiv.className = "info";
 
-    // Yeni düymələri event ilə bağla
-    li.querySelector(".delete-btn").addEventListener("click", (e) => {
+    const strong = document.createElement("strong");
+    strong.textContent = name || "";
+    infoDiv.appendChild(strong);
+
+    const coordsDiv = document.createElement("div");
+    coordsDiv.className = "coords";
+    coordsDiv.textContent = `Lat: ${safeLat}, Lng: ${safeLng}`;
+    infoDiv.appendChild(coordsDiv);
+
+    if (description) {
+        const descDiv = document.createElement("div");
+        descDiv.className = "description";
+        descDiv.textContent = description;
+        infoDiv.appendChild(descDiv);
+    }
+
+    if (photo_url && /^(https?:\/\/|\/)/i.test(String(photo_url).trim())) {
+        const img = document.createElement("img");
+        img.src = String(photo_url).trim();
+        img.className = "photo";
+        img.alt = "";
+        infoDiv.appendChild(img);
+    }
+
+    const actionsDiv = document.createElement("div");
+    actionsDiv.className = "actions";
+
+    const delBtn = document.createElement("button");
+    delBtn.className = "delete-btn";
+    delBtn.dataset.id = "";
+    delBtn.textContent = "Sil";
+    delBtn.addEventListener("click", () => {
         alert("Favorit silmək üçün əvvəlcə backenddə id olmalıdır!");
     });
 
-    li.querySelector(".go-map-btn").addEventListener("click", () => {
-        window.location.href = `/locations/map/?lat=${lat}&lng=${lng}`;
+    const goBtn = document.createElement("button");
+    goBtn.className = "go-map-btn";
+    goBtn.dataset.lat = safeLat;
+    goBtn.dataset.lng = safeLng;
+    goBtn.textContent = "Xəritədə göstər";
+    goBtn.addEventListener("click", () => {
+        window.location.href = `/locations/map/?lat=${encodeURIComponent(safeLat)}&lng=${encodeURIComponent(safeLng)}`;
     });
 
+    actionsDiv.appendChild(delBtn);
+    actionsDiv.appendChild(goBtn);
+
+    li.appendChild(infoDiv);
+    li.appendChild(actionsDiv);
     ul.appendChild(li);
 }

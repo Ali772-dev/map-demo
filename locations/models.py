@@ -641,5 +641,35 @@ class MysteryBoxSpawnPoint(models.Model):
         return f"{self.name} ({self.latitude:.5f}, {self.longitude:.5f})"
 
 
+# -----------------------------
+# Server-Side Anti-Hile Qeydləri (Işınlanma / Saxta GPS)
+# -----------------------------
+class CheatAlert(models.Model):
+    REASON_CHOICES = [
+        ('impossible_travel', 'İmkansız Hız / Işınlanma'),
+        ('mock_gps', 'Saxta GPS (Mock Location)'),
+        ('rapid_claims', 'Anormal Sürətli Ziyarət'),
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='cheat_alerts', verbose_name="İstifadəçi")
+    reason = models.CharField(max_length=32, choices=REASON_CHOICES, default='impossible_travel', verbose_name="Səbəb")
+    details = models.TextField(verbose_name="Təfərrüat")
+    speed_kmh = models.FloatField(null=True, blank=True, verbose_name="Sürət (km/saat)")
+    distance_m = models.FloatField(null=True, blank=True, verbose_name="Məsafə (m)")
+    latitude = models.FloatField(null=True, blank=True)
+    longitude = models.FloatField(null=True, blank=True)
+    is_resolved = models.BooleanField(default=False, verbose_name="Baxılıb")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = "Anti-Hile Qeydi"
+        verbose_name_plural = "Anti-Hile Qeydləri"
+
+    def __str__(self):
+        return f"[{self.get_reason_display()}] {self.user.username}"
+
+
+
 
 

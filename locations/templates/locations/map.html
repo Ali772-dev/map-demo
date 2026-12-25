@@ -534,6 +534,14 @@
                 </svg>
                 <span>Müraciətlər</span>
             </button>
+            <button type="button" class="quest-tab-btn" id="admin-tab-anticheat" onclick="switchAdminNotifTab('anticheat')" style="display:inline-flex; align-items:center; justify-content:center; gap:5px;">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    <line x1="12" y1="8" x2="12" y2="12"></line>
+                    <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                </svg>
+                <span>Anti-Hile</span>
+            </button>
         </div>
 
         <!-- Tab 1: Anlıq Bölgesel Bildiriş Göndər -->
@@ -679,6 +687,16 @@
                 <p style="text-align:center; color:var(--text-muted); font-size:12.5px;">Yüklənir...</p>
             </div>
         </div>
+
+        <!-- Tab 5: Server-Side Anti-Hile Qeydləri -->
+        <div id="admin-notif-anticheat-pane" style="display:none;">
+            <div style="font-size:12px; color:var(--text-secondary); margin-bottom:10px; line-height:1.45;">
+                İmkansız sürət (220+ km/saat ışınlanma) və ya saxta GPS aşkarlanan istifadəçi cəhdləri.
+            </div>
+            <div id="admin-anticheat-list" class="admin-notif-list">
+                <p style="text-align:center; color:var(--text-muted); font-size:12.5px;">Yüklənir...</p>
+            </div>
+        </div>
     </div>
     {% endif %}
 
@@ -757,7 +775,7 @@
         let currentMapTheme = "{{ user_map_theme|default:'dark'|escapejs }}";
     </script>
     <script src="{% static 'locations/i18n.js' %}?v=8"></script>
-    <script src="{% static 'locations/map.js' %}?v=nav44"></script>
+    <script src="{% static 'locations/map.js' %}?v=nav45"></script>
     <script src="{% static 'locations/offline_xankendi.js' %}?v=nav22"></script>
     <script
         src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places,geometry,routes,marker&callback=initMap"

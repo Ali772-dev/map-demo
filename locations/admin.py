@@ -29,6 +29,7 @@ from .models import (
     DailyWalkProgress,
     DailyMysteryBox,
     MysteryBoxSpawnPoint,
+    CheatAlert,
 )
 
 
@@ -180,3 +181,10 @@ class MysteryBoxSpawnPointAdmin(admin.ModelAdmin):
     list_display = ('name', 'latitude', 'longitude', 'min_reward', 'max_reward', 'is_active', 'created_at')
     list_filter = ('is_active',)
     search_fields = ('name',)
+
+
+@admin.register(CheatAlert)
+class CheatAlertAdmin(admin.ModelAdmin):
+    list_display = ('user', 'reason', 'speed_kmh', 'distance_m', 'is_resolved', 'created_at')
+    list_filter = ('reason', 'is_resolved', 'created_at')
+    search_fields = ('user__username', 'details')

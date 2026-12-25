@@ -3739,24 +3739,98 @@ window.switchAdminNotifTab = function (tab) {
     const rPane = document.getElementById("admin-notif-autorules-pane");
     const gPane = document.getElementById("admin-notif-gift-pane");
     const repPane = document.getElementById("admin-notif-reports-pane");
+    const acPane = document.getElementById("admin-notif-anticheat-pane");
     const bBtn = document.getElementById("admin-tab-broadcast");
     const rBtn = document.getElementById("admin-tab-autorules");
     const gBtn = document.getElementById("admin-tab-gift");
     const repBtn = document.getElementById("admin-tab-reports");
+    const acBtn = document.getElementById("admin-tab-anticheat");
     if (!bPane || !rPane) return;
 
     bPane.style.display = tab === "broadcast" ? "block" : "none";
     rPane.style.display = tab === "autorules" ? "block" : "none";
     if (gPane) gPane.style.display = tab === "gift" ? "block" : "none";
     if (repPane) repPane.style.display = tab === "reports" ? "block" : "none";
+    if (acPane) acPane.style.display = tab === "anticheat" ? "block" : "none";
     if (bBtn) bBtn.classList.toggle("active", tab === "broadcast");
     if (rBtn) rBtn.classList.toggle("active", tab === "autorules");
     if (gBtn) gBtn.classList.toggle("active", tab === "gift");
     if (repBtn) repBtn.classList.toggle("active", tab === "reports");
+    if (acBtn) acBtn.classList.toggle("active", tab === "anticheat");
 
     if (tab === "reports") {
         loadAdminReportsList();
+    } else if (tab === "anticheat") {
+        loadAdminCheatAlerts();
     }
+};
+
+function loadAdminCheatAlerts() {
+    const el = document.getElementById("admin-anticheat-list");
+    if (!el) return;
+    el.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:12.5px;">Yüklənir...</p>`;
+    fetch("/locations/admin-api/cheat-alerts/")
+        .then(r => r.json())
+        .then(data => {
+            if (data.status !== "ok") return;
+            const list = data.alerts || [];
+            if (!list.length) {
+                el.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:12.5px;">Hələ şübhəli fəaliyyət qeydə alınmayıb.</p>`;
+                return;
+            }
+            el.innerHTML = list.map(a => {
+                const userLink = a.profile_url
+                    ? `<a href="${a.profile_url}" style="color:var(--primary); text-decoration:none; font-weight:600;">${escapeHtml(a.display_name)} (@${escapeHtml(a.username)})</a>`
+                    : `@${escapeHtml(a.username)}`;
+                return `
+                    <div class="admin-notif-item">
+                        <div class="admin-notif-item-top">
+                            <div class="admin-notif-item-title">${escapeHtml(a.reason_label)}</div>
+                            <div style="display:flex; gap:4px;">
+                                <button type="button" class="admin-mini-btn ${a.user_is_active ? "danger" : ""}" onclick="adminToggleBanFromCheat(${a.user_id})">${a.user_is_active ? "Blokla" : "Bloku qaldır"}</button>
+                                <button type="button" class="admin-mini-btn" onclick="adminCheatAlertAction(${a.id}, 'delete')">Sil</button>
+                            </div>
+                        </div>
+                        <div class="admin-notif-item-body">${escapeHtml(a.details)}</div>
+                        <div class="admin-notif-item-meta">
+                            <span>${userLink}</span>
+                            <span class="admin-notif-pill ${a.user_is_active ? "" : "paused"}">${a.user_is_active ? "Aktiv" : "Bloklanıb"} · ${escapeHtml(a.created_at)}</span>
+                        </div>
+                    </div>
+                `;
+            }).join("");
+        })
+        .catch(() => {
+            el.innerHTML = `<p style="text-align:center; color:#f87171; font-size:12.5px;">Yüklənmədi.</p>`;
+        });
+}
+
+window.adminToggleBanFromCheat = function (userId) {
+    fetch(`/locations/admin-api/toggle-ban/${userId}/`, {
+        method: "POST",
+        headers: { "X-CSRFToken": getCookie("csrftoken") },
+    })
+        .then(r => r.json())
+        .then(data => {
+            if (data.message) showTopNotification(data.message, "info");
+            loadAdminCheatAlerts();
+        });
+};
+
+window.adminCheatAlertAction = function (alertId, action) {
+    fetch(`/locations/admin-api/cheat-alerts/${alertId}/action/`, {
+        method: "POST",
+        headers: {
+            "X-CSRFToken": getCookie("csrftoken"),
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ action }),
+    })
+        .then(r => r.json())
+        .then(data => {
+            if (data.message) showTopNotification(data.message, "info");
+            loadAdminCheatAlerts();
+        });
 };
 
 function loadAdminReportsList() {

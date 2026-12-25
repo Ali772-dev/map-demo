@@ -47,6 +47,7 @@ from .models import (
     DailyWalkProgress,
     DailyMysteryBox,
     MysteryBoxSpawnPoint,
+    CheatAlert,
 )
 
 COORD_TOLERANCE = 1e-5
@@ -2009,6 +2010,9 @@ def reward_arrival_view(request):
                     dist = _haversine_meters(float(u_lat), float(u_lng), float(d_lat), float(d_lng))
                     if dist > 75:
                         return JsonResponse({"status": "error", "message": _t_msg("arrival_not_reached", lang)}, status=400)
+                    cheat_err = _check_impossible_travel(request.user, float(u_lat), float(u_lng), "Navigation Arrival", lang)
+                    if cheat_err:
+                        return JsonResponse({"status": "error", "message": cheat_err}, status=403)
             except (ValueError, TypeError, json.JSONDecodeError):
                 return JsonResponse({"status": "error", "message": "Invalid payload"}, status=400)
 
@@ -2166,6 +2170,9 @@ def collect_coin(request, coin_id):
                                 "required_radius": allowed_radius,
                                 "message": _t_msg("too_far", lang, radius=allowed_radius, dist=round(distance)),
                             }, status=400)
+                        cheat_err = _check_impossible_travel(request.user, float(user_lat), float(user_lng), f"Coin: {coin.name}", lang)
+                        if cheat_err:
+                            return JsonResponse({"status": "error", "message": cheat_err}, status=403)
                 except (ValueError, TypeError, json.JSONDecodeError):
                     return JsonResponse({"status": "error", "message": "Invalid payload"}, status=400)
 
@@ -2264,6 +2271,7 @@ def update_live_location(request):
         if not profile.share_live_location:
             return JsonResponse({"status": "disabled", "message": "Canlı konum paylaşımı qapalıdır."})
 
+        _check_impossible_travel(request.user, lat, lng, "Live GPS", _get_user_lang(request))
         profile.latitude = lat
         profile.longitude = lng
         profile.last_location_at = timezone.now()
@@ -4674,6 +4682,152 @@ def admin_mystery_spawn_delete_view(request, spawn_id):
     return JsonResponse({"status": "ok", "message": f"'{name}' Gizli Qutu nöqtəsi silindi."})
 
 
+# -----------------------------
+# Server-Side Anti-Hile (İmkansız Hız / Işınlanma & Saxta GPS)
+# -----------------------------
+def _notify_admins_cheat(offender, reason_label, details):
+    for admin_u in User.objects.filter(is_superuser=True, is_active=True):
+        if admin_u.id == offender.id:
+            continue
+        PushNotification.objects.create(
+            title=f"Anti-Hile: @{offender.username}",
+            body=f"{reason_label} — {details[:180]}",
+            target_type="user",
+            target_user=admin_u,
+            region_name="Anti-Hile",
+            is_active=True,
+            expires_at=timezone.now() + timedelta(days=7),
+            created_by=offender,
+        )
+
+
+def _check_impossible_travel(user, new_lat, new_lng, context_label="", lang="az"):
+    """İstifadəçinin əvvəlki mövqeyi ilə yeni mövqeyi arasında imkansız sürət (>220 km/saat, >=1.5 km) varsa bloklayır."""
+    if not user or not user.is_authenticated or user.is_superuser:
+        return None
+
+    now = timezone.now()
+    prof = Profile.objects.filter(user=user).only("latitude", "longitude", "last_location_at").first()
+    if not prof or prof.latitude is None or prof.longitude is None or not prof.last_location_at:
+        Profile.objects.filter(user=user).update(latitude=new_lat, longitude=new_lng, last_location_at=now)
+        return None
+
+    elapsed_sec = (now - prof.last_location_at).total_seconds()
+    if elapsed_sec <= 0 or elapsed_sec > 3600:
+        Profile.objects.filter(user=user).update(latitude=new_lat, longitude=new_lng, last_location_at=now)
+        return None
+
+    dist_m = _haversine_meters(float(prof.latitude), float(prof.longitude), new_lat, new_lng)
+    if dist_m < 1500.0:
+        Profile.objects.filter(user=user).update(latitude=new_lat, longitude=new_lng, last_location_at=now)
+        return None
+
+    speed_kmh = (dist_m / 1000.0) / (max(elapsed_sec, 1.0) / 3600.0)
+    if speed_kmh > 220.0:
+        # Son 2 dəqiqədə eyni istifadəçi üçün təkrar spam log yazmamaq
+        recent_dup = CheatAlert.objects.filter(
+            user=user,
+            reason="impossible_travel",
+            created_at__gte=now - timedelta(minutes=2),
+        ).exists()
+        details = f"{dist_m / 1000.0:.2f} km / {int(elapsed_sec)} san ({speed_kmh:.0f} km/saat) · {context_label}"
+        if not recent_dup:
+            CheatAlert.objects.create(
+                user=user,
+                reason="impossible_travel",
+                details=details,
+                speed_kmh=round(speed_kmh, 1),
+                distance_m=round(dist_m, 1),
+                latitude=new_lat,
+                longitude=new_lng,
+            )
+            _notify_admins_cheat(user, "İmkansız Hız / Işınlanma", details)
+
+        err_map = {
+            "az": "Şübhəli konum sıçrayışı aşkarlandı. Bu əməliyyat müvəqqəti bloklandı.",
+            "tr": "Şüpheli konum sıçraması tespit edildi. Bu işlem geçici olarak engellendi.",
+            "en": "Suspicious location jump detected. This action was temporarily blocked.",
+        }
+        return err_map.get(lang, err_map["az"])
+
+    Profile.objects.filter(user=user).update(latitude=new_lat, longitude=new_lng, last_location_at=now)
+    return None
+
+
+@login_required
+def report_mock_gps_view(request):
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+    try:
+        payload = json.loads(request.body.decode("utf-8")) if request.body else {}
+        lat = payload.get("lat")
+        lng = payload.get("lng")
+        source = str(payload.get("source", "Android Mock Provider")).strip()[:100]
+    except (ValueError, TypeError, json.JSONDecodeError):
+        return JsonResponse({"status": "error"}, status=400)
+
+    now = timezone.now()
+    if not CheatAlert.objects.filter(user=request.user, reason="mock_gps", created_at__gte=now - timedelta(minutes=10)).exists():
+        details = f"Saxta GPS provayderi aşkarlandı ({source})"
+        CheatAlert.objects.create(
+            user=request.user,
+            reason="mock_gps",
+            details=details,
+            latitude=float(lat) if lat is not None else None,
+            longitude=float(lng) if lng is not None else None,
+        )
+        _notify_admins_cheat(request.user, "Saxta GPS", details)
+    return JsonResponse({"status": "ok"})
+
+
+@login_required
+def admin_cheat_alerts_list_view(request):
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+
+    alerts = []
+    for a in CheatAlert.objects.select_related("user", "user__profile").order_by("-created_at")[:50]:
+        prof = getattr(a.user, "profile", None)
+        alerts.append({
+            "id": a.id,
+            "user_id": a.user_id,
+            "username": a.user.username,
+            "display_name": prof.display_name if prof else a.user.username,
+            "profile_url": f"/locations/u/{prof.public_id}/" if prof else "",
+            "user_is_active": a.user.is_active,
+            "reason": a.reason,
+            "reason_label": a.get_reason_display(),
+            "details": a.details,
+            "speed_kmh": a.speed_kmh,
+            "distance_m": a.distance_m,
+            "is_resolved": a.is_resolved,
+            "created_at": timezone.localtime(a.created_at).strftime("%d.%m.%Y %H:%M"),
+        })
+
+    open_count = CheatAlert.objects.filter(is_resolved=False).count()
+    return JsonResponse({"status": "ok", "open_count": open_count, "alerts": alerts})
+
+
+@login_required
+def admin_cheat_alert_action_view(request, alert_id):
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+    alert = get_object_or_404(CheatAlert, id=alert_id)
+    try:
+        payload = json.loads(request.body.decode("utf-8")) if request.body else {}
+    except (ValueError, json.JSONDecodeError):
+        payload = {}
+    action = payload.get("action", "resolve")
+    if action == "delete":
+        alert.delete()
+        return JsonResponse({"status": "ok", "message": "Qeyd silindi."})
+    alert.is_resolved = True
+    alert.save(update_fields=["is_resolved"])
+    return JsonResponse({"status": "ok", "message": "Baxıldı kimi işarələndi."})
+
+
 @login_required
 def open_mystery_box_view(request):
     if request.method != "POST":
@@ -4703,6 +4857,9 @@ def open_mystery_box_view(request):
                     "status": "error",
                     "message": _t_msg("too_far", lang, radius=20, dist=round(dist)),
                 }, status=400)
+            cheat_err = _check_impossible_travel(request.user, float(u_lat), float(u_lng), f"MysteryBox: {box.place_name}", lang)
+            if cheat_err:
+                return JsonResponse({"status": "error", "message": cheat_err}, status=403)
     except (ValueError, TypeError, json.JSONDecodeError):
         return JsonResponse({"status": "error", "message": "Invalid payload"}, status=400)
 

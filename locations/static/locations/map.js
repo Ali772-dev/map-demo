@@ -2617,13 +2617,17 @@ function addCoinMarker(coinData) {
         marker: null,
     };
 
-    const marker = new google.maps.marker.AdvancedMarkerElement({
+    const markerOpts = {
         position: { lat: coinData.lat, lng: coinData.lng },
         map: map,
         title: coinData.name || "Turistik Məkan",
         content: createSpotMarkerElement(spot),
         gmpClickable: true,
-    });
+    };
+    if (google.maps.CollisionBehavior && google.maps.CollisionBehavior.REQUIRED_AND_HIDES_OPTIONAL) {
+        markerOpts.collisionBehavior = google.maps.CollisionBehavior.REQUIRED_AND_HIDES_OPTIONAL;
+    }
+    const marker = new google.maps.marker.AdvancedMarkerElement(markerOpts);
 
     spot.marker = marker;
     coins.push(spot);

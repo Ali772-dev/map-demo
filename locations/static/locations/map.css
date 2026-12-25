@@ -3847,3 +3847,57 @@ body.map-theme-light .spot-marker:not(.is-collected) {
         display: none;
     }
 }
+
+
+/* ==========================================================================
+   ALT GOOGLE ATTRIBUTION ÇUBUĞU — SADE, KOYU VE GÖZ YORMAYAN GÖRÜNÜM
+   ========================================================================== */
+#map .gm-style-cc > div:first-child > div:first-child {
+    background-color: rgba(15, 16, 20, 0.52) !important;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border-radius: 6px 0 0 0;
+}
+
+#map .gm-style-cc,
+#map .gm-style-cc a,
+#map .gm-style-cc button,
+#map .gm-style-cc span {
+    color: rgba(220, 224, 232, 0.55) !important;
+    font-size: 9.5px !important;
+    text-shadow: none !important;
+}
+
+#map .gm-style-cc {
+    opacity: 0.65;
+    transition: opacity 0.2s ease;
+}
+
+#map .gm-style-cc:hover {
+    opacity: 0.95;
+}
+
+#map a[href^="https://maps.google.com/maps"] img {
+    opacity: 0.55;
+    filter: grayscale(1) brightness(1.15);
+}
+
+@media (max-width: 768px) {
+    /* Mobildə klaviatura qısayolları mənasızdır; qalan məlumatı incə və sakit göstər */
+    #map .gm-style-cc button[aria-label*="Keyboard"],
+    #map .gm-style-cc button[title*="Keyboard"] {
+        display: none !important;
+    }
+
+    #map .gm-style-cc {
+        opacity: 0.42;
+        transform: scale(0.88);
+        transform-origin: bottom right;
+    }
+
+    #map a[href^="https://maps.google.com/maps"] img {
+        opacity: 0.42;
+        transform: scale(0.82);
+        transform-origin: bottom left;
+    }
+}

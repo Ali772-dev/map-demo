@@ -362,9 +362,16 @@
                 <svg class="ui-ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
             </button>
         </div>
-        <div class="quest-tabs" style="margin-bottom:12px;">
+        <div class="quest-tabs" style="margin-bottom:8px;">
             <button type="button" class="quest-tab-btn active" id="exp-tab-spots" onclick="switchExplorerTab('spots')">Məkanlar</button>
             <button type="button" class="quest-tab-btn" id="exp-tab-tours" onclick="switchExplorerTab('tours')">Hazır Turlar</button>
+        </div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; font-size:12px;">
+            <span id="explorer-region-label" style="color:var(--text-secondary);">Cari bölgə</span>
+            <div style="display:flex; gap:6px;">
+                <button type="button" class="admin-mini-btn" id="exp-scope-local" onclick="setExplorerScope('local')" style="border-color:var(--primary); color:var(--primary);">Yalnız bu bölgə</button>
+                <button type="button" class="admin-mini-btn" id="exp-scope-all" onclick="setExplorerScope('all')">Bütün şəhərlər</button>
+            </div>
         </div>
         <div id="explorer-spots-pane">
             <div class="explorer-progress-card">
@@ -741,8 +748,8 @@
         let shareLiveLocation = {{ user_share_live_location|yesno:"true,false" }};
         let currentAppLang = "{{ user_language|default:'az'|escapejs }}";
     </script>
-    <script src="{% static 'locations/i18n.js' %}?v=4"></script>
-    <script src="{% static 'locations/map.js' %}?v=nav31"></script>
+    <script src="{% static 'locations/i18n.js' %}?v=5"></script>
+    <script src="{% static 'locations/map.js' %}?v=nav32"></script>
     <script src="{% static 'locations/offline_xankendi.js' %}?v=nav22"></script>
     <script
         src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places,geometry,routes,marker&callback=initMap"

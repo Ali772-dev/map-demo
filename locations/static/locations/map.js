@@ -616,9 +616,72 @@ function getExplorerRank(visitedCount, totalCount) {
     return "🧭 Şəhər Kəşfiyyatçısı";
 }
 
+let explorerScope = "local"; // "local" (cari bölgə ~35 km) və ya "all"
+const EXPLORER_REGION_RADIUS_M = 35000;
+
+function getExplorerReferencePos() {
+    const userPos = getMarkerLatLng(userMarker);
+    if (userPos) return userPos;
+    if (map && typeof map.getCenter === "function") {
+        const c = map.getCenter();
+        if (c) return { lat: c.lat(), lng: c.lng() };
+    }
+    return null;
+}
+
+function haversineMetersJS(lat1, lng1, lat2, lng2) {
+    const R = 6371000;
+    const toRad = d => (d * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function detectExplorerRegionName(refPos) {
+    if (!refPos) return "Bütün şəhərlər";
+    const centers = [
+        { name: "Xankəndi", lat: 39.8155, lng: 46.7519, r: 30000 },
+        { name: "Şuşa", lat: 39.7601, lng: 46.7499, r: 12000 },
+        { name: "Antalya - Manavgat", lat: 36.7865, lng: 31.4418, r: 40000 },
+        { name: "Bakı", lat: 40.4093, lng: 49.8671, r: 35000 },
+        { name: "Sumqayıt", lat: 40.5897, lng: 49.6686, r: 18000 },
+        { name: "Gəncə", lat: 40.6828, lng: 46.3606, r: 30000 },
+    ];
+    let best = null;
+    let bestDist = Infinity;
+    centers.forEach(c => {
+        const d = haversineMetersJS(refPos.lat, refPos.lng, c.lat, c.lng);
+        if (d <= c.r && d < bestDist) {
+            best = c.name;
+            bestDist = d;
+        }
+    });
+    return best || "Cari bölgə";
+}
+
+window.setExplorerScope = function (scope) {
+    explorerScope = scope === "all" ? "all" : "local";
+    const lBtn = document.getElementById("exp-scope-local");
+    const aBtn = document.getElementById("exp-scope-all");
+    if (lBtn) {
+        lBtn.style.borderColor = explorerScope === "local" ? "var(--primary)" : "";
+        lBtn.style.color = explorerScope === "local" ? "var(--primary)" : "";
+    }
+    if (aBtn) {
+        aBtn.style.borderColor = explorerScope === "all" ? "var(--primary)" : "";
+        aBtn.style.color = explorerScope === "all" ? "var(--primary)" : "";
+    }
+    renderExplorerList();
+    const toursPane = document.getElementById("explorer-tours-pane");
+    if (toursPane && toursPane.style.display !== "none") {
+        loadGuidedTours();
+    }
+};
+
 window.openExplorer = function () {
     toggleModal("explorerModal", "explorerOverlay");
-    renderExplorerList();
+    setExplorerScope(explorerScope);
 };
 
 function renderExplorerList() {
@@ -626,23 +689,36 @@ function renderExplorerList() {
     const progressText = document.getElementById("explorer-progress-text");
     const rankBadge = document.getElementById("explorer-rank-badge");
     const barFill = document.getElementById("explorer-bar-fill");
+    const regionLabelEl = document.getElementById("explorer-region-label");
     if (!listEl) return;
 
-    const totalCount = coins.length;
-    const visitedCount = coins.filter(c => c.collected).length;
+    const refPos = getExplorerReferencePos();
+    const regionName = detectExplorerRegionName(refPos);
+    if (regionLabelEl) {
+        regionLabelEl.textContent = explorerScope === "local" ? regionName : "Bütün şəhərlər";
+    }
+
+    const regionCoins = (explorerScope === "local" && refPos)
+        ? coins.filter(c => haversineMetersJS(refPos.lat, refPos.lng, c.lat, c.lng) <= EXPLORER_REGION_RADIUS_M)
+        : coins;
+
+    const totalCount = regionCoins.length;
+    const visitedCount = regionCoins.filter(c => c.collected).length;
     const pct = totalCount > 0 ? Math.round((visitedCount / totalCount) * 100) : 0;
 
     if (progressText) progressText.textContent = `${visitedCount} / ${totalCount} məkan kəşf edildi (${pct}%)`;
     if (rankBadge) rankBadge.textContent = getExplorerRank(visitedCount, totalCount);
     if (barFill) barFill.style.width = `${pct}%`;
 
-    const filtered = coins.filter(c => activeCategory === "all" || c.category === activeCategory);
+    const filtered = regionCoins.filter(c => activeCategory === "all" || activeCategory === "none" || c.category === activeCategory);
     if (filtered.length === 0) {
-        listEl.innerHTML = `<p style="text-align:center; color:#64748b; font-size:13px;">Bu kateqoriyada məkan yoxdur.</p>`;
+        listEl.innerHTML = explorerScope === "local"
+            ? `<p style="text-align:center; color:var(--text-muted); font-size:13px;">Bu bölgədə hələ məkan yoxdur. <button type="button" class="admin-mini-btn" style="margin-left:6px;" onclick="setExplorerScope('all')">Bütün şəhərlər</button></p>`
+            : `<p style="text-align:center; color:#64748b; font-size:13px;">Bu kateqoriyada məkan yoxdur.</p>`;
         return;
     }
 
-    const userPos = getMarkerLatLng(userMarker);
+    const userPos = refPos;
     const enriched = filtered.map(spot => {
         let distMeters = null;
         if (userPos && google.maps.geometry && google.maps.geometry.spherical) {
@@ -4414,11 +4490,17 @@ function loadGuidedTours() {
         .then(r => r.json())
         .then(data => {
             cachedToursList = data.tours || [];
-            if (!cachedToursList.length) {
-                listEl.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:13px;">Hazır tur yoxdur.</p>`;
+            const refPos = getExplorerReferencePos();
+            const visibleTours = (explorerScope === "local" && refPos)
+                ? cachedToursList.filter(t => (t.stops || []).some(st => haversineMetersJS(refPos.lat, refPos.lng, st.lat, st.lng) <= EXPLORER_REGION_RADIUS_M))
+                : cachedToursList;
+            if (!visibleTours.length) {
+                listEl.innerHTML = explorerScope === "local"
+                    ? `<p style="text-align:center; color:var(--text-muted); font-size:13px;">Bu bölgədə hazır tur yoxdur. <button type="button" class="admin-mini-btn" style="margin-left:6px;" onclick="setExplorerScope('all')">Bütün şəhərlər</button></p>`
+                    : `<p style="text-align:center; color:var(--text-muted); font-size:13px;">Hazır tur yoxdur.</p>`;
                 return;
             }
-            listEl.innerHTML = cachedToursList.map(tour => {
+            listEl.innerHTML = visibleTours.map(tour => {
                 const pct = tour.total_count > 0 ? Math.round((tour.done_count / tour.total_count) * 100) : 0;
                 const stopsHtml = (tour.stops || []).map((st, idx) =>
                     `<span style="font-size:11px; padding:2px 7px; border-radius:6px; background:${st.visited ? "rgba(76,195,138,0.16)" : "rgba(255,255,255,0.06)"}; color:${st.visited ? "#4cc38a" : "var(--text-secondary)"};">${idx + 1}. ${escapeHtml(st.name)}</span>`

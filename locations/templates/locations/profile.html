@@ -701,6 +701,13 @@
             <button type="button" class="profile-tab-btn" data-profile-tab="security" onclick="switchProfileTab('security')">
                 🔐 Təhlükəsizlik
             </button>
+            <button type="button" class="profile-tab-btn" data-profile-tab="settings" onclick="switchProfileTab('settings')">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="3"></circle>
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                </svg>
+                <span>Ayarlar</span>
+            </button>
         </nav>
 
         <!-- Sekmə 1: Dostlar & Dostluq İstəkləri -->
@@ -960,6 +967,43 @@
                 </section>
             </div>
         </div>
+
+        <!-- Sekmə 6: Ayarlar (Dil seçimi və gələcək tətbiq ayarları) -->
+        <div class="profile-tab-pane" data-profile-pane="settings">
+            <section class="panel">
+                <div class="panel-header">
+                    <h3 style="display:inline-flex; align-items:center; gap:8px;">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <line x1="2" y1="12" x2="22" y2="12"></line>
+                            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+                        </svg>
+                        <span>Tətbiq dili</span>
+                    </h3>
+                    <span class="panel-note">Bildirişlər seçilmiş dildə gəlir</span>
+                </div>
+                <p style="font-size:13px; color:var(--gq-text-secondary); margin:0 0 14px; line-height:1.5;">
+                    Xəritə interfeysi və standart sistem bildirişləri (coin qazanma, tapşırıq və s.) seçdiyiniz dilə uyğun göstəriləcək.
+                </p>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px;">
+                    <button type="button" class="inv-btn profile-lang-btn {% if profile.language == 'az' or not profile.language %}active{% endif %}"
+                            data-profile-lang="az" onclick="setProfileLanguage('az')"
+                            style="height:42px; font-size:13.5px; font-weight:500;">
+                        Azərbaycan (AZ)
+                    </button>
+                    <button type="button" class="inv-btn profile-lang-btn {% if profile.language == 'tr' %}active{% endif %}"
+                            data-profile-lang="tr" onclick="setProfileLanguage('tr')"
+                            style="height:42px; font-size:13.5px; font-weight:500;">
+                        Türkçe (TR)
+                    </button>
+                    <button type="button" class="inv-btn profile-lang-btn {% if profile.language == 'en' %}active{% endif %}"
+                            data-profile-lang="en" onclick="setProfileLanguage('en')"
+                            style="height:42px; font-size:13.5px; font-weight:500;">
+                        English (EN)
+                    </button>
+                </div>
+            </section>
+        </div>
         {% endif %}
 
         {% if user.is_authenticated %}
@@ -1065,6 +1109,31 @@
             div.textContent = msg;
             document.body.appendChild(div);
             setTimeout(() => div.remove(), 2500);
+        }
+
+        function setProfileLanguage(lang) {
+            document.querySelectorAll(".profile-lang-btn").forEach(btn => {
+                btn.classList.toggle("active", btn.dataset.profileLang === lang);
+            });
+            try { localStorage.setItem("gq_lang", lang); } catch (e) {}
+            if (window.GeoQuestAndroid && typeof window.GeoQuestAndroid.setAppLanguage === "function") {
+                try { window.GeoQuestAndroid.setAppLanguage(lang); } catch (e) {}
+            }
+            fetch("/locations/set-language/", {
+                method: "POST",
+                headers: {
+                    "X-CSRFToken": getCookie("csrftoken"),
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({ language: lang }),
+            })
+                .then(r => r.json())
+                .then(data => {
+                    if (data && data.message) {
+                        showToast(data.message);
+                    }
+                })
+                .catch(() => showToast("Xəta baş verdi."));
         }
 
         function submitUserReport() {

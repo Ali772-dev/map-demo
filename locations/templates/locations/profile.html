@@ -1112,10 +1112,14 @@
         }
 
         function setProfileLanguage(lang) {
-            document.querySelectorAll(".profile-lang-btn").forEach(btn => {
-                btn.classList.toggle("active", btn.dataset.profileLang === lang);
-            });
-            try { localStorage.setItem("gq_lang", lang); } catch (e) {}
+            if (window.GeoQuestI18n && typeof window.GeoQuestI18n.setLang === "function") {
+                window.GeoQuestI18n.setLang(lang);
+            } else {
+                document.querySelectorAll(".profile-lang-btn").forEach(btn => {
+                    btn.classList.toggle("active", btn.dataset.profileLang === lang);
+                });
+                try { localStorage.setItem("gq_lang", lang); } catch (e) {}
+            }
             if (window.GeoQuestAndroid && typeof window.GeoQuestAndroid.setAppLanguage === "function") {
                 try { window.GeoQuestAndroid.setAppLanguage(lang); } catch (e) {}
             }

@@ -751,7 +751,7 @@
         const currentUsername = "{{ user.username|escapejs }}";
         const userAvatarUrl = "{{ user_avatar_url|escapejs }}";
         const userFrameUrl = "{{ user_frame_url|escapejs }}";
-        const defaultAvatarUrl = "{% static 'locations/maps-and-flags.png' %}";
+        const defaultAvatarUrl = "{% static 'locations/default-avatar.png' %}?v=1";
         let shareLiveLocation = {{ user_share_live_location|yesno:"true,false" }};
         let currentAppLang = "{{ user_language|default:'az'|escapejs }}";
         let currentMapTheme = "{{ user_map_theme|default:'dark'|escapejs }}";

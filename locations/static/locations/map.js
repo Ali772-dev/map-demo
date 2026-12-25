@@ -597,6 +597,12 @@ function applyCategoryFilter() {
         coins.forEach(coin => {
             if (coin.marker) coin.marker.map = null;
         });
+        if (typeof mysteryBoxMarker !== "undefined" && mysteryBoxMarker) {
+            mysteryBoxMarker.map = null;
+        }
+        if (typeof adminMysterySpawnMarkers !== "undefined") {
+            adminMysterySpawnMarkers.forEach(m => { m.map = null; });
+        }
         return;
     }
     const currentZoom = map ? map.getZoom() : 15;
@@ -610,6 +616,12 @@ function applyCategoryFilter() {
             coin.marker.content.classList.toggle("is-compact", compactMode);
         }
     });
+    if (typeof mysteryBoxMarker !== "undefined" && mysteryBoxMarker) {
+        mysteryBoxMarker.map = zoomOk ? map : null;
+    }
+    if (typeof adminMysterySpawnMarkers !== "undefined") {
+        adminMysterySpawnMarkers.forEach(m => { m.map = zoomOk ? map : null; });
+    }
 }
 
 function getExplorerRank(visitedCount, totalCount) {
@@ -4734,6 +4746,7 @@ function renderMysteryBoxMarker(box) {
         setTimeout(() => { suppressNextMapClick = false; }, 120);
         tryOpenMysteryBox();
     });
+    applyCategoryFilter();
 }
 
 function tryOpenMysteryBox() {
@@ -4850,6 +4863,7 @@ function loadAdminMysterySpawns() {
             adminMysterySpawnMarkers.forEach(m => { m.map = null; });
             adminMysterySpawnMarkers = [];
             (data.spawns || []).forEach(sp => renderAdminMysterySpawnDot(sp));
+            applyCategoryFilter();
         })
         .catch(() => {});
 }

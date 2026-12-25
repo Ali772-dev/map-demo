@@ -779,7 +779,7 @@ def map_view(request):
             messages.success(request, _t_msg("daily_login", _get_user_lang(request)))
 
         if profile.avatar:
-            user_avatar_url = profile.avatar.url
+            user_avatar_url = profile.avatar.url + ("?v=2" if str(profile.avatar.name).endswith("default.png") else "")
         if profile.active_frame and profile.active_frame.image:
             user_frame_url = profile.active_frame.image.url
         if profile.active_background:
@@ -1684,7 +1684,7 @@ def market_page_view(request):
         'wallet': wallet,
         'profile': profile,
         'user_theme_code': profile.active_theme.css_value if profile.active_theme else 'default',
-        'user_avatar_url': profile.avatar.url if profile.avatar else '',
+        'user_avatar_url': (profile.avatar.url + ("?v=2" if str(profile.avatar.name).endswith("default.png") else "")) if profile.avatar else '',
         'user_frame_url': profile.active_frame.image.url if (profile.active_frame and profile.active_frame.image) else '',
     }
     return render(request, 'locations/market.html', context)
@@ -1757,7 +1757,7 @@ def _build_profile_context(target_user, viewer_user):
         'profile': profile,
         'user_theme_code': profile.active_theme.css_value if profile.active_theme else 'default',
         'user_bg_css': profile.active_background.css_value if profile.active_background else '',
-        'user_avatar_url': profile.avatar.url if profile.avatar else '',
+        'user_avatar_url': (profile.avatar.url + ("?v=2" if str(profile.avatar.name).endswith("default.png") else "")) if profile.avatar else '',
         'user_frame_url': profile.active_frame.image.url if (profile.active_frame and profile.active_frame.image) else '',
         'user_badge_text': active_title_text,
         'explorer_rank': explorer_rank,
@@ -3029,7 +3029,7 @@ def market_page_view(request):
         'wallet': wallet,
         'profile': profile,
         'user_theme_code': profile.active_theme.css_value if profile.active_theme else 'default',
-        'user_avatar_url': profile.avatar.url if profile.avatar else '',
+        'user_avatar_url': (profile.avatar.url + ("?v=2" if str(profile.avatar.name).endswith("default.png") else "")) if profile.avatar else '',
         'user_frame_url': profile.active_frame.image.url if (profile.active_frame and profile.active_frame.image) else '',
     }
     return render(request, 'locations/market.html', context)
@@ -3102,7 +3102,7 @@ def _build_profile_context(target_user, viewer_user):
         'profile': profile,
         'user_theme_code': profile.active_theme.css_value if profile.active_theme else 'default',
         'user_bg_css': profile.active_background.css_value if profile.active_background else '',
-        'user_avatar_url': profile.avatar.url if profile.avatar else '',
+        'user_avatar_url': (profile.avatar.url + ("?v=2" if str(profile.avatar.name).endswith("default.png") else "")) if profile.avatar else '',
         'user_frame_url': profile.active_frame.image.url if (profile.active_frame and profile.active_frame.image) else '',
         'user_badge_text': active_title_text,
         'explorer_rank': explorer_rank,

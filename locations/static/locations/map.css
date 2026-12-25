@@ -1087,18 +1087,23 @@ html, body {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 7px 12px;
+    padding: 6px 11px;
     border-radius: 999px;
     background: linear-gradient(135deg, #241e12, #18181b);
     border: 1.5px solid #e5b96e;
     color: #f7dba7;
     font-family: 'Instrument Sans', 'Inter', -apple-system, sans-serif;
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 700;
     box-shadow: 0 0 0 3px rgba(229, 185, 110, 0.2), 0 10px 24px rgba(0, 0, 0, 0.45);
     cursor: pointer;
     white-space: nowrap;
-    transform: translateY(-8px);
+    transform: translateY(-44px);
+    transition: transform 0.16s ease;
+}
+
+.mystery-box-marker:hover {
+    transform: translateY(-47px) scale(1.04);
 }
 
 .mystery-box-marker::after {

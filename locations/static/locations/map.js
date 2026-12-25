@@ -2575,10 +2575,10 @@ function openSpotSidebar(spot) {
     if (badgesDiv) {
         badgesDiv.style.display = "flex";
         badgesDiv.innerHTML = `
-            <span class="spot-pill">${meta.icon} ${escapeHtml(spot.category_label || meta.label)}</span>
+            <span class="spot-pill">${escapeHtml(spot.category_label || meta.label)}</span>
             ${spot.collected
-                ? `<span class="spot-pill visited">✅ Ziyarət edildi</span>`
-                : `<span class="spot-pill reward">🪙 +${spot.amount} Coin Mükafat</span>`
+                ? `<span class="spot-pill visited">Ziyarət edildi</span>`
+                : `<span class="spot-pill reward">+${spot.amount} Coin Mükafat</span>`
             }
         `;
     }
@@ -2592,8 +2592,8 @@ function openSpotSidebar(spot) {
             descEl.style.display = "none";
         }
     }
-    addressEl.textContent = spot.address ? `📍 ${spot.address}` : "";
-    phoneEl.textContent = `🎯 Yığılma radiusu: ${spot.radius_meters || 45} metr`;
+    addressEl.textContent = spot.address ? spot.address : "";
+    phoneEl.textContent = `Yığılma radiusu: ${spot.radius_meters || 45} metr`;
     coordsEl.textContent = `${spot.lat.toFixed(6)}, ${spot.lng.toFixed(6)}`;
 
     if (removeMarkerBtn) {

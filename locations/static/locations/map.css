@@ -3716,3 +3716,134 @@ body.map-theme-light .spot-marker:not(.is-collected) {
     border-color: rgba(255, 255, 255, 0.18);
     box-shadow: 0 10px 26px rgba(15, 23, 42, 0.28);
 }
+
+
+/* ==========================================================================
+   iOS 26 LIQUID GLASS MAGNIFYING DROPLET DOCK (PARMAKLA KAYDIRMALI BÜYÜTEÇ)
+   ========================================================================== */
+@media (max-width: 768px) {
+    .mobile-bottom-nav {
+        overflow: visible !important;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+    }
+
+    .mobile-bottom-nav .mbn-item {
+        position: relative;
+        z-index: 2;
+        transition: color 0.18s ease, opacity 0.18s ease;
+    }
+
+    .mbn-liquid-lens {
+        position: absolute;
+        top: 5px;
+        left: 6px;
+        height: calc(100% - 10px);
+        border-radius: 999px;
+        pointer-events: none;
+        z-index: 4;
+        overflow: hidden;
+        background: rgba(255, 255, 255, 0.11);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        box-shadow:
+            0 4px 14px rgba(0, 0, 0, 0.28),
+            inset 0 1px 0 rgba(255, 255, 255, 0.22);
+        transition:
+            left 0.34s cubic-bezier(0.22, 1.25, 0.36, 1),
+            width 0.30s cubic-bezier(0.22, 1.25, 0.36, 1),
+            height 0.24s cubic-bezier(0.22, 1.25, 0.36, 1),
+            top 0.24s cubic-bezier(0.22, 1.25, 0.36, 1),
+            transform 0.24s cubic-bezier(0.22, 1.25, 0.36, 1),
+            background 0.2s ease,
+            box-shadow 0.2s ease;
+        will-change: left, transform, width, height;
+    }
+
+    /* Basılı tutub sürüşdürərkən şişən şəffaf Liquid Glass damcısı */
+    .mbn-liquid-lens.is-dragging {
+        top: -8px;
+        height: calc(100% + 16px);
+        z-index: 10;
+        transition:
+            height 0.22s cubic-bezier(0.22, 1.32, 0.36, 1),
+            top 0.22s cubic-bezier(0.22, 1.32, 0.36, 1),
+            width 0.22s cubic-bezier(0.22, 1.32, 0.36, 1);
+        background: radial-gradient(
+            120% 100% at 50% 10%,
+            rgba(255, 255, 255, 0.24) 0%,
+            rgba(24, 26, 33, 0.80) 44%,
+            rgba(15, 16, 21, 0.88) 100%
+        );
+        backdrop-filter: blur(18px) saturate(210%) brightness(1.1);
+        -webkit-backdrop-filter: blur(18px) saturate(210%) brightness(1.1);
+        border: 1.5px solid rgba(255, 255, 255, 0.42);
+        box-shadow:
+            0 14px 32px rgba(0, 0, 0, 0.52),
+            0 0 0 1px rgba(229, 185, 110, 0.24),
+            inset 0 2px 6px rgba(255, 255, 255, 0.48),
+            inset 0 -3px 8px rgba(0, 0, 0, 0.34),
+            inset 3px 0 7px rgba(96, 210, 255, 0.32),
+            inset -3px 0 7px rgba(244, 114, 182, 0.30);
+    }
+
+    /* Kənar prizmatik işıq qırılması (iOS 26 Chromatic Dispersion) */
+    .mbn-liquid-lens::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 999px;
+        pointer-events: none;
+        z-index: 6;
+        opacity: 0;
+        transition: opacity 0.18s ease;
+        background:
+            radial-gradient(65% 45% at 50% 8%, rgba(255, 255, 255, 0.52), transparent 70%),
+            linear-gradient(90deg, rgba(56, 189, 248, 0.28) 0%, transparent 16%, transparent 84%, rgba(244, 114, 182, 0.28) 100%);
+    }
+
+    .mbn-liquid-lens.is-dragging::before {
+        opacity: 1;
+    }
+
+    /* Damcının içindəki 1.28x böyüdülmüş optik güzgü qatı */
+    .mbn-lens-mirror {
+        position: absolute;
+        left: 0;
+        display: flex;
+        align-items: center;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.14s ease;
+        transform-origin: 0 50%;
+        will-change: transform;
+        z-index: 3;
+    }
+
+    .mbn-liquid-lens.is-dragging .mbn-lens-mirror {
+        opacity: 1;
+    }
+
+    .mbn-lens-mirror .mbn-item {
+        flex: 1 1 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        color: #ffffff !important;
+        text-decoration: none;
+        background: transparent !important;
+        border: none !important;
+        padding: 0;
+        filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+    }
+
+    .mbn-lens-mirror .mbn-item.is-hovered {
+        color: #f3ca7e !important;
+    }
+
+    .mbn-lens-mirror .mbn-badge {
+        display: none;
+    }
+}

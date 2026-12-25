@@ -4962,3 +4962,223 @@ function adminSaveMysterySpawnFromMarker(marker) {
 }
 
 setTimeout(loadAdminMysterySpawns, 3000);
+
+
+// ================================
+// iOS 26 LIQUID GLASS MAGNIFYING DROPLET DOCK (PARMAKLA KAYDIRMALI BÜYÜTEÇ)
+// ================================
+(function initIos26LiquidGlassDock() {
+    function setup() {
+        const nav = document.querySelector(".mobile-bottom-nav");
+        if (!nav || nav.dataset.liquidReady === "1") return;
+        const items = Array.from(nav.querySelectorAll(":scope > .mbn-item"));
+        if (items.length < 2) return;
+        nav.dataset.liquidReady = "1";
+
+        // Şüşə damcı + içindəki 1.28x optik böyüdücü güzgü qatı yarat
+        const lens = document.createElement("div");
+        lens.className = "mbn-liquid-lens";
+        const mirror = document.createElement("div");
+        mirror.className = "mbn-lens-mirror";
+        lens.appendChild(mirror);
+        nav.appendChild(lens);
+
+        let activeIndex = Math.max(0, items.findIndex(el => el.classList.contains("active")));
+        let hoveredIndex = activeIndex;
+        let isPointerDown = false;
+        let isDragging = false;
+        let startX = 0;
+        let startY = 0;
+        let lastX = 0;
+        let lastTime = 0;
+        let holdTimer = null;
+        let suppressNextClick = false;
+        const MAG = 1.28;
+
+        function rebuildMirror() {
+            mirror.innerHTML = "";
+            items.forEach((it, idx) => {
+                const clone = it.cloneNode(true);
+                clone.removeAttribute("onclick");
+                clone.removeAttribute("href");
+                clone.removeAttribute("id");
+                clone.querySelectorAll("[id]").forEach(n => n.removeAttribute("id"));
+                clone.classList.toggle("is-hovered", idx === hoveredIndex);
+                mirror.appendChild(clone);
+            });
+        }
+
+        function getNavMetrics() {
+            const rect = nav.getBoundingClientRect();
+            const pad = 6;
+            const innerW = Math.max(1, rect.width - pad * 2);
+            const itemW = innerW / items.length;
+            return { rect, pad, innerW, itemW };
+        }
+
+        function snapToResting(index) {
+            activeIndex = Math.max(0, Math.min(items.length - 1, index));
+            hoveredIndex = activeIndex;
+            const { rect, pad, itemW } = getNavMetrics();
+            if (rect.width < 10) return;
+            lens.classList.remove("is-dragging");
+            lens.style.width = `${itemW}px`;
+            lens.style.left = `${pad + activeIndex * itemW}px`;
+            lens.style.transform = "scaleX(1) scaleY(1)";
+            items.forEach((el, idx) => el.classList.toggle("active", idx === activeIndex));
+        }
+
+        function updateLensAtClientX(clientX, velocityX = 0) {
+            const { rect, pad, itemW } = getNavMetrics();
+            if (rect.width < 10) return;
+
+            const lensW = itemW * 1.34;
+            const lensH = rect.height + 16;
+            const relX = clientX - rect.left;
+            const rawLeft = relX - lensW / 2;
+            const minLeft = -4;
+            const maxLeft = rect.width - lensW + 4;
+            const clampedLeft = Math.max(minLeft, Math.min(maxLeft, rawLeft));
+            const centerX = clampedLeft + lensW / 2;
+
+            // Sürətə görə maye şüşə dartılması (jelly stretch)
+            const speed = Math.min(Math.abs(velocityX), 18);
+            const stretchX = 1 + speed * 0.011;
+            const stretchY = 1 / Math.sqrt(stretchX);
+
+            lens.style.width = `${lensW}px`;
+            lens.style.left = `${clampedLeft}px`;
+            lens.style.transform = `scaleX(${stretchX.toFixed(3)}) scaleY(${stretchY.toFixed(3)})`;
+
+            // 1.28x optik böyütmə güzgüsünü tam damcının mərkəzinə hizala
+            mirror.style.width = `${rect.width - pad * 2}px`;
+            mirror.style.height = `${rect.height}px`;
+            mirror.style.top = `${(lensH - rect.height) / 2}px`;
+            const centerInInner = centerX - pad;
+            const mirrorTx = (lensW / 2) - centerInInner * MAG;
+            mirror.style.transform = `translate3d(${mirrorTx.toFixed(1)}px, 0, 0) scale(${MAG})`;
+
+            // Hansı bölmənin üstündə olduğunu tap
+            const nextHover = Math.max(0, Math.min(items.length - 1, Math.floor(centerInInner / itemW)));
+            if (nextHover !== hoveredIndex) {
+                hoveredIndex = nextHover;
+                const clones = mirror.querySelectorAll(".mbn-item");
+                clones.forEach((c, i) => c.classList.toggle("is-hovered", i === hoveredIndex));
+                if (navigator.vibrate) {
+                    try { navigator.vibrate(8); } catch (_) {}
+                }
+            }
+        }
+
+        function enterDragMode(clientX) {
+            if (isDragging) return;
+            isDragging = true;
+            rebuildMirror();
+            lens.classList.add("is-dragging");
+            updateLensAtClientX(clientX, 0);
+            if (navigator.vibrate) {
+                try { navigator.vibrate(10); } catch (_) {}
+            }
+        }
+
+        function onStart(clientX, clientY) {
+            isPointerDown = true;
+            isDragging = false;
+            startX = clientX;
+            startY = clientY;
+            lastX = clientX;
+            lastTime = performance.now();
+            if (holdTimer) clearTimeout(holdTimer);
+            // 130ms basılı tutduqda Liquid Glass damcısı şişib açılsın (iOS 26 kimi!)
+            holdTimer = setTimeout(() => {
+                if (isPointerDown) enterDragMode(lastX);
+            }, 130);
+        }
+
+        function onMove(clientX, clientY, ev) {
+            if (!isPointerDown) return;
+            const dx = Math.abs(clientX - startX);
+            const dy = Math.abs(clientY - startY);
+            if (!isDragging && dx > 8 && dx >= dy * 0.7) {
+                if (holdTimer) clearTimeout(holdTimer);
+                enterDragMode(clientX);
+            }
+            if (isDragging) {
+                if (ev && ev.cancelable) ev.preventDefault();
+                const now = performance.now();
+                const dt = Math.max(8, now - lastTime);
+                const vx = ((clientX - lastX) / dt) * 16;
+                lastX = clientX;
+                lastTime = now;
+                updateLensAtClientX(clientX, vx);
+            }
+        }
+
+        function onEnd() {
+            if (!isPointerDown) return;
+            isPointerDown = false;
+            if (holdTimer) {
+                clearTimeout(holdTimer);
+                holdTimer = null;
+            }
+            if (isDragging) {
+                isDragging = false;
+                suppressNextClick = true;
+                setTimeout(() => { suppressNextClick = false; }, 220);
+                const chosenIdx = hoveredIndex;
+                snapToResting(chosenIdx);
+                // Seçilən bölməni dərhal aktivləşdir
+                const targetEl = items[chosenIdx];
+                if (targetEl) {
+                    setTimeout(() => {
+                        if (targetEl.tagName === "A" && targetEl.href) {
+                            window.location.href = targetEl.href;
+                        } else if (typeof targetEl.click === "function") {
+                            suppressNextClick = false;
+                            targetEl.click();
+                        }
+                    }, 90);
+                }
+            }
+        }
+
+        nav.addEventListener("touchstart", (e) => {
+            if (!e.touches || !e.touches.length) return;
+            onStart(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+
+        nav.addEventListener("touchmove", (e) => {
+            if (!e.touches || !e.touches.length) return;
+            onMove(e.touches[0].clientX, e.touches[0].clientY, e);
+        }, { passive: false });
+
+        nav.addEventListener("touchend", onEnd, { passive: true });
+        nav.addEventListener("touchcancel", onEnd, { passive: true });
+
+        // Masaüstü mobil simulyatoru üçün mouse dəstəyi
+        nav.addEventListener("mousedown", (e) => onStart(e.clientX, e.clientY));
+        window.addEventListener("mousemove", (e) => onMove(e.clientX, e.clientY, e));
+        window.addEventListener("mouseup", onEnd);
+
+        // Normal klikdə də şüşə hap həmin tab-a axıcı sürüşsün
+        items.forEach((it, idx) => {
+            it.addEventListener("click", (e) => {
+                if (suppressNextClick) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    return;
+                }
+                snapToResting(idx);
+            }, true);
+        });
+
+        window.addEventListener("resize", () => snapToResting(activeIndex));
+        setTimeout(() => snapToResting(activeIndex), 120);
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", setup);
+    } else {
+        setup();
+    }
+})();

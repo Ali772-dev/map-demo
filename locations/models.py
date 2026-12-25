@@ -165,6 +165,7 @@ class Profile(models.Model):
     ]
     latitude = models.FloatField(null=True, blank=True)
     longitude = models.FloatField(null=True, blank=True)
+    last_location_at = models.DateTimeField(null=True, blank=True)
     share_live_location = models.BooleanField(default=False, verbose_name="Canlı Konumu Dostlarla Paylaş")
     language = models.CharField(max_length=5, choices=LANGUAGE_CHOICES, default='az', verbose_name="Dil")
     streak_days = models.PositiveIntegerField(default=0, verbose_name="Günlük Seri")
@@ -272,6 +273,12 @@ class Quest(models.Model):
         ('visit_any', 'İstənilən Məkanları Ziyarət Et'),
         ('add_favorite', 'Favorit Məkan Əlavə Et'),
         ('category_trio', '3 Fərqli Kateqoriyanı Kəşf Et'),
+        ('nav_arrival', 'Naviqasiya ilə Hədəfə Çat'),
+        ('meet_friend', 'Dostunla Görüş'),
+        ('restaurant_stay', 'Restoranda 5 Dəqiqə Vaxt Keçir'),
+        ('walk_distance', 'Piyada Məsafə Qət Et (metr)'),
+        ('friend_same_spot', 'Dostunla Eyni Məkanı Ziyarət Et'),
+        ('mystery_box', 'Günlük Gizli Qutunu Aç'),
     ]
 
     code = models.SlugField(max_length=60, unique=True)
@@ -559,5 +566,54 @@ class TourRouteClaim(models.Model):
         unique_together = ('user', 'route')
         verbose_name = "Tamamlanan Tur"
         verbose_name_plural = "Tamamlanan Turlar"
+
+
+# -----------------------------
+# Dinamik Tapşırıq Hadisələri, Yürüş & Park Gizli Qutusu
+# -----------------------------
+class QuestEvent(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='quest_events')
+    event_type = models.CharField(max_length=32, db_index=True)
+    event_date = models.DateField(default=timezone.localdate, db_index=True)
+    meta = models.CharField(max_length=160, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = "Tapşırıq Hadisəsi"
+        verbose_name_plural = "Tapşırıq Hadisələri"
+
+
+class DailyWalkProgress(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='walk_progress')
+    walk_date = models.DateField(default=timezone.localdate)
+    meters = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ('user', 'walk_date')
+        verbose_name = "Günlük Yürüş"
+        verbose_name_plural = "Günlük Yürüşlər"
+
+
+class DailyMysteryBox(models.Model):
+    """Hər istifadəçi üçün gündə 1 təhlükəsiz park/ictimai məkan əsaslı gizli qutu."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='mystery_boxes')
+    box_date = models.DateField(default=timezone.localdate)
+    spot = models.ForeignKey(Coin, null=True, blank=True, on_delete=models.SET_NULL, related_name='mystery_boxes')
+    place_name = models.CharField(max_length=140, blank=True)
+    latitude = models.FloatField()
+    longitude = models.FloatField()
+    reward_coins = models.PositiveIntegerField(default=35)
+    is_opened = models.BooleanField(default=False)
+    opened_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('user', 'box_date')
+        ordering = ['-box_date']
+        verbose_name = "Günlük Gizli Qutu"
+        verbose_name_plural = "Günlük Gizli Qutular"
+
 
 

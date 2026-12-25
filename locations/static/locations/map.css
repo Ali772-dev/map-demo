@@ -1082,6 +1082,38 @@ html, body {
     color: #4cc38a;
 }
 
+.mystery-box-marker {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #241e12, #18181b);
+    border: 1.5px solid #e5b96e;
+    color: #f7dba7;
+    font-family: 'Instrument Sans', 'Inter', -apple-system, sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    box-shadow: 0 0 0 3px rgba(229, 185, 110, 0.2), 0 10px 24px rgba(0, 0, 0, 0.45);
+    cursor: pointer;
+    white-space: nowrap;
+    transform: translateY(-8px);
+}
+
+.mystery-box-marker::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: -6px;
+    transform: translateX(-50%);
+    width: 0;
+    height: 0;
+    border-left: 6px solid transparent;
+    border-right: 6px solid transparent;
+    border-top: 6px solid #e5b96e;
+}
+
 /* ================================
    TOURIST SPOT BADGES IN SIDEBAR
 ================================ */

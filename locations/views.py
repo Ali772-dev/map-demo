@@ -43,6 +43,9 @@ from .models import (
     UserCoupon,
     TourRoute,
     TourRouteClaim,
+    QuestEvent,
+    DailyWalkProgress,
+    DailyMysteryBox,
 )
 
 COORD_TOLERANCE = 1e-5
@@ -1969,6 +1972,7 @@ def reward_arrival_view(request):
 
             wallet.last_arrival_reward = now
             wallet.add_coins(15)
+            QuestEvent.objects.create(user=request.user, event_type="nav_arrival", event_date=timezone.localdate())
 
         return JsonResponse({
             "status": "success",
@@ -2175,6 +2179,7 @@ def collect_coin(request, coin_id):
                     msg = _t_msg("daily_visit_collected", lang, name=coin.name, amount=coin_amount)
 
                 wallet.add_coins(coin_amount)
+                _check_friend_same_spot(request.user, coin, today)
                 streak_bonus = _update_user_streak(request.user, wallet)
                 if streak_bonus:
                     msg += f" (+{streak_bonus} Streak Bonus)"
@@ -2210,7 +2215,9 @@ def update_live_location(request):
 
         profile.latitude = lat
         profile.longitude = lng
-        profile.save(update_fields=['latitude', 'longitude'])
+        profile.last_location_at = timezone.now()
+        profile.save(update_fields=['latitude', 'longitude', 'last_location_at'])
+        _check_friend_meetup(request.user, lat, lng)
 
         return JsonResponse({"status": "ok"})
 
@@ -3410,7 +3417,12 @@ def notifications_poll_view(request):
     # İstifadəçinin son canlı mövqeyini yenilə, ya da GPS hələ gəlməyibsə profildəki son konumdan istifadə et
     if request.user.is_authenticated:
         if user_lat is not None and user_lng is not None:
-            Profile.objects.filter(user=request.user).update(latitude=user_lat, longitude=user_lng)
+            Profile.objects.filter(user=request.user).update(
+                latitude=user_lat,
+                longitude=user_lng,
+                last_location_at=now,
+            )
+            _check_friend_meetup(request.user, user_lat, user_lng)
         else:
             prof = Profile.objects.filter(user=request.user).only("latitude", "longitude").first()
             if prof and prof.latitude is not None and prof.longitude is not None:
@@ -4155,4 +4167,415 @@ def claim_tour_view(request, route_id):
         "new_balance": wallet.coins,
         "total_earned": wallet.total_earned,
         "message": _t_msg("quest_claimed", lang, title=route.name, amount=route.bonus_coins),
+    })
+
+
+# -----------------------------
+# Dinamik Dəyişən Tapşırıq Havuzu, Dost Görüşü, Yürüş & Park Gizli Qutusu
+# -----------------------------
+EXTRA_ROTATING_QUESTS = [
+    {
+        "code": "daily_nav_arrival",
+        "title": "Naviqasiya Məqsədi",
+        "description": "Naviqasiya ilə 1 hədəfə çat",
+        "icon": "",
+        "period": "daily",
+        "quest_type": "nav_arrival",
+        "target_category": "",
+        "target_count": 1,
+        "reward_coins": 25,
+    },
+    {
+        "code": "daily_meet_friend",
+        "title": "Dostunla Görüş",
+        "description": "Bir dostunla real həyatda yaxınlaşaraq görüş (60m)",
+        "icon": "",
+        "period": "daily",
+        "quest_type": "meet_friend",
+        "target_category": "",
+        "target_count": 1,
+        "reward_coins": 45,
+    },
+    {
+        "code": "daily_restaurant_stay",
+        "title": "Restoran Molası",
+        "description": "Bir restoranda və ya kafedə ən azı 5 dəqiqə vaxt keçir",
+        "icon": "",
+        "period": "daily",
+        "quest_type": "restaurant_stay",
+        "target_category": "restaurant",
+        "target_count": 1,
+        "reward_coins": 30,
+    },
+    {
+        "code": "daily_walk_1km",
+        "title": "1 km Yürüş",
+        "description": "Bu gün piyada cəmi 1000 metr məsafə qət et",
+        "icon": "",
+        "period": "daily",
+        "quest_type": "walk_distance",
+        "target_category": "",
+        "target_count": 1000,
+        "reward_coins": 30,
+    },
+    {
+        "code": "daily_friend_same_spot",
+        "title": "Birlikdə Kəşf",
+        "description": "Bir dostunla eyni gün eyni restoran və ya parkı ziyarət et",
+        "icon": "",
+        "period": "daily",
+        "quest_type": "friend_same_spot",
+        "target_category": "",
+        "target_count": 1,
+        "reward_coins": 40,
+    },
+    {
+        "code": "daily_mystery_box",
+        "title": "Parkda Gizli Qutu",
+        "description": "Bu gün yaxınlıqdakı parkda çıxan Gizli Qutunu tap və aç",
+        "icon": "",
+        "period": "daily",
+        "quest_type": "mystery_box",
+        "target_category": "",
+        "target_count": 1,
+        "reward_coins": 20,
+    },
+    {
+        "code": "weekly_walk_5km",
+        "title": "5 km Həftəlik Yürüş",
+        "description": "Bu həftə piyada cəmi 5000 metr məsafə qət et",
+        "icon": "",
+        "period": "weekly",
+        "quest_type": "walk_distance",
+        "target_category": "",
+        "target_count": 5000,
+        "reward_coins": 75,
+    },
+    {
+        "code": "weekly_mystery_3",
+        "title": "3 Gizli Qutu",
+        "description": "Bu həftə parklarda 3 fərqli Gizli Qutu aç",
+        "icon": "",
+        "period": "weekly",
+        "quest_type": "mystery_box",
+        "target_category": "",
+        "target_count": 3,
+        "reward_coins": 80,
+    },
+]
+
+
+def _ensure_rotating_quests():
+    _ensure_default_quests()
+    for q in EXTRA_ROTATING_QUESTS:
+        Quest.objects.get_or_create(code=q["code"], defaults=q)
+
+
+def _check_friend_meetup(user, lat, lng):
+    """Qəbul edilmiş dostlardan biri son 20 dəqiqədə <=60m məsafədədirsə hər iki dost üçün görüş hadisəsi yaz."""
+    friend_ids = _get_friend_ids(user)
+    if not friend_ids:
+        return
+    recent_cutoff = timezone.now() - timedelta(minutes=20)
+    nearby_friends = Profile.objects.filter(
+        user_id__in=friend_ids,
+        latitude__isnull=False,
+        longitude__isnull=False,
+        last_location_at__gte=recent_cutoff,
+    )
+    today = timezone.localdate()
+    for fp in nearby_friends:
+        dist = _haversine_meters(lat, lng, float(fp.latitude), float(fp.longitude))
+        if dist <= 60.0:
+            if not QuestEvent.objects.filter(user=user, event_type="meet_friend", event_date=today).exists():
+                QuestEvent.objects.create(user=user, event_type="meet_friend", event_date=today, meta=f"friend:{fp.user_id}")
+            if not QuestEvent.objects.filter(user_id=fp.user_id, event_type="meet_friend", event_date=today).exists():
+                QuestEvent.objects.create(user_id=fp.user_id, event_type="meet_friend", event_date=today, meta=f"friend:{user.id}")
+            break
+
+
+def _check_friend_same_spot(user, coin, today):
+    """Qəbul edilmiş dostlardan biri bu gün eyni məkanı ziyarət edibsə hər ikisi üçün tapşırığı tamamla."""
+    friend_ids = _get_friend_ids(user)
+    if not friend_ids:
+        return
+    matched_friend_ids = list(
+        SpotVisit.objects.filter(
+            user_id__in=friend_ids,
+            coin=coin,
+            visit_date=today,
+        ).values_list("user_id", flat=True)
+    )
+    if not matched_friend_ids:
+        return
+    if not QuestEvent.objects.filter(user=user, event_type="friend_same_spot", event_date=today).exists():
+        QuestEvent.objects.create(user=user, event_type="friend_same_spot", event_date=today, meta=f"spot:{coin.id}")
+    for fid in matched_friend_ids:
+        if not QuestEvent.objects.filter(user_id=fid, event_type="friend_same_spot", event_date=today).exists():
+            QuestEvent.objects.create(user_id=fid, event_type="friend_same_spot", event_date=today, meta=f"spot:{coin.id}")
+
+
+def _calculate_quest_progress(user, quest, start_dt):
+    start_date = timezone.localtime(start_dt).date()
+    if quest.quest_type == "visit_category":
+        return SpotVisit.objects.filter(
+            user=user,
+            visit_date__gte=start_date,
+            coin__category=quest.target_category,
+        ).values("coin_id").distinct().count()
+
+    if quest.quest_type == "restaurant_stay":
+        return SpotVisit.objects.filter(
+            user=user,
+            visit_date__gte=start_date,
+            coin__category="restaurant",
+        ).values("coin_id").distinct().count()
+
+    if quest.quest_type == "visit_any":
+        return SpotVisit.objects.filter(
+            user=user,
+            visit_date__gte=start_date,
+        ).values("coin_id").distinct().count()
+
+    if quest.quest_type == "add_favorite":
+        return FavoritePlace.objects.filter(
+            user=user,
+            created_at__gte=start_dt,
+        ).count()
+
+    if quest.quest_type == "category_trio":
+        return SpotVisit.objects.filter(
+            user=user,
+            visit_date__gte=start_date,
+        ).values("coin__category").distinct().count()
+
+    if quest.quest_type in ("nav_arrival", "meet_friend", "friend_same_spot", "mystery_box"):
+        return QuestEvent.objects.filter(
+            user=user,
+            event_type=quest.quest_type,
+            event_date__gte=start_date,
+        ).count()
+
+    if quest.quest_type == "walk_distance":
+        from django.db.models import Sum
+        total_m = DailyWalkProgress.objects.filter(
+            user=user,
+            walk_date__gte=start_date,
+        ).aggregate(total=Sum("meters"))["total"] or 0
+        return int(total_m)
+
+    return 0
+
+
+def _pick_rotated_quests(all_quests, period_key, count=4, pinned_codes=()):
+    import hashlib
+    pinned = [q for q in all_quests if q.code in pinned_codes]
+    pool = [q for q in all_quests if q.code not in pinned_codes]
+    pool.sort(key=lambda q: hashlib.sha256(f"{period_key}:{q.code}".encode("utf-8")).hexdigest())
+    return (pinned + pool)[:count]
+
+
+@login_required
+def quests_view(request):
+    _ensure_rotating_quests()
+    daily_all = list(Quest.objects.filter(is_active=True, period="daily").order_by("id"))
+    weekly_all = list(Quest.objects.filter(is_active=True, period="weekly").order_by("id"))
+
+    daily_start, daily_key = _get_period_bounds("daily")
+    weekly_start, weekly_key = _get_period_bounds("weekly")
+
+    # Hər gün fərqli 4 günlük tapşırıq (park gizli qutusu + rotasiya olunan 3 tapşırıq)
+    # Hər həftə fərqli 4 həftəlik tapşırıq
+    selected_daily = _pick_rotated_quests(daily_all, daily_key, count=4, pinned_codes=("daily_mystery_box",))
+    selected_weekly = _pick_rotated_quests(weekly_all, weekly_key, count=4)
+
+    claimed_pairs = set(
+        QuestClaim.objects.filter(
+            user=request.user,
+            period_key__in=[daily_key, weekly_key],
+        ).values_list("quest_id", "period_key")
+    )
+
+    daily_list = []
+    weekly_list = []
+    claimable_count = 0
+
+    for q, start_dt, p_key, target_arr in (
+        [(q, daily_start, daily_key, daily_list) for q in selected_daily]
+        + [(q, weekly_start, weekly_key, weekly_list) for q in selected_weekly]
+    ):
+        progress = _calculate_quest_progress(request.user, q, start_dt)
+        completed = progress >= q.target_count
+        claimed = (q.id, p_key) in claimed_pairs
+        if completed and not claimed:
+            claimable_count += 1
+        target_arr.append({
+            "id": q.id,
+            "code": q.code,
+            "title": q.title,
+            "description": q.description,
+            "icon": "",
+            "period": q.period,
+            "progress": min(progress, q.target_count),
+            "target_count": q.target_count,
+            "reward_coins": q.reward_coins,
+            "completed": completed,
+            "claimed": claimed,
+        })
+
+    return JsonResponse({
+        "daily": daily_list,
+        "weekly": weekly_list,
+        "claimable_count": claimable_count,
+        "rotation_date": daily_key,
+    })
+
+
+@login_required
+def log_walk_distance_view(request):
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+        delta_m = int(round(float(payload.get("meters", 0))))
+    except (ValueError, TypeError, json.JSONDecodeError):
+        return JsonResponse({"status": "error"}, status=400)
+
+    # Hile qoruması: bir sorğuda maksimum 300m piyada məsafəsi qəbul et
+    if delta_m < 5 or delta_m > 300:
+        return JsonResponse({"status": "ignored"})
+
+    today = timezone.localdate()
+    with transaction.atomic():
+        wp, _ = DailyWalkProgress.objects.select_for_update().get_or_create(
+            user=request.user,
+            walk_date=today,
+            defaults={"meters": 0},
+        )
+        wp.meters = min(50000, wp.meters + delta_m)
+        wp.save(update_fields=["meters", "updated_at"])
+
+    return JsonResponse({"status": "ok", "today_meters": wp.meters})
+
+
+@login_required
+def mystery_box_view(request):
+    """İstifadəçinin cari bölgəsindəki TƏHLÜKƏSİZ parklarda (qadağan olunmuş zonalara düşmədən) günlük Gizli Qutu yaradır."""
+    today = timezone.localdate()
+    box = DailyMysteryBox.objects.select_related("spot").filter(user=request.user, box_date=today).first()
+
+    if not box:
+        user_lat = None
+        user_lng = None
+        try:
+            if request.GET.get("lat") and request.GET.get("lng"):
+                user_lat = float(request.GET.get("lat"))
+                user_lng = float(request.GET.get("lng"))
+        except (ValueError, TypeError):
+            pass
+
+        if user_lat is None or user_lng is None:
+            prof = Profile.objects.filter(user=request.user).only("latitude", "longitude").first()
+            if prof and prof.latitude is not None and prof.longitude is not None:
+                user_lat = float(prof.latitude)
+                user_lng = float(prof.longitude)
+
+        all_spots = list(Coin.objects.all())
+        if not all_spots:
+            return JsonResponse({"box": None})
+
+        # 1. Əvvəlcə istifadəçinin 35 km çevrəsindəki TƏHLÜKƏSİZ PARKLARI seç!
+        parks = [s for s in all_spots if s.category == "park"]
+        public_fallback = [s for s in all_spots if s.category in ("landmark", "historical")]
+
+        candidates = []
+        if user_lat is not None and user_lng is not None:
+            local_parks = [s for s in parks if _haversine_meters(user_lat, user_lng, s.latitude, s.longitude) <= 35000]
+            if local_parks:
+                candidates = local_parks
+            else:
+                local_public = [s for s in public_fallback if _haversine_meters(user_lat, user_lng, s.latitude, s.longitude) <= 35000]
+                candidates = local_public or parks or public_fallback or all_spots
+        else:
+            candidates = parks or public_fallback or all_spots
+
+        chosen = secrets.choice(candidates)
+        reward = secrets.choice([20, 25, 30, 35, 40, 45, 50, 60, 70, 80])
+        box = DailyMysteryBox.objects.create(
+            user=request.user,
+            box_date=today,
+            spot=chosen,
+            place_name=chosen.name,
+            latitude=float(chosen.latitude),
+            longitude=float(chosen.longitude),
+            reward_coins=reward,
+        )
+
+    return JsonResponse({
+        "box": {
+            "id": box.id,
+            "place_name": box.place_name or (box.spot.name if box.spot else "Park"),
+            "lat": float(box.latitude),
+            "lng": float(box.longitude),
+            "is_opened": box.is_opened,
+            "reward_coins": box.reward_coins if box.is_opened else None,
+        }
+    })
+
+
+@login_required
+def open_mystery_box_view(request):
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+
+    lang = _get_user_lang(request)
+    today = timezone.localdate()
+    box = DailyMysteryBox.objects.filter(user=request.user, box_date=today).first()
+    if not box:
+        return JsonResponse({"status": "error", "message": _t_msg("spot_not_found", lang)}, status=404)
+    if box.is_opened:
+        msg_map = {
+            "az": "Bu günün Gizli Qutusunu artıq açmısınız.",
+            "tr": "Bugünün Gizli Kutusunu zaten açtınız.",
+            "en": "You already opened today's Mystery Box.",
+        }
+        return JsonResponse({"status": "error", "message": msg_map.get(lang, msg_map["az"])}, status=400)
+
+    try:
+        payload = json.loads(request.body.decode("utf-8")) if request.body else {}
+        u_lat = payload.get("lat")
+        u_lng = payload.get("lng")
+        if u_lat is not None and u_lng is not None:
+            dist = _haversine_meters(float(u_lat), float(u_lng), float(box.latitude), float(box.longitude))
+            if dist > 75:
+                return JsonResponse({
+                    "status": "error",
+                    "message": _t_msg("too_far", lang, radius=75, dist=round(dist)),
+                }, status=400)
+    except (ValueError, TypeError, json.JSONDecodeError):
+        return JsonResponse({"status": "error", "message": "Invalid payload"}, status=400)
+
+    with transaction.atomic():
+        box = DailyMysteryBox.objects.select_for_update().get(id=box.id)
+        if box.is_opened:
+            return JsonResponse({"status": "error", "message": "Already opened"}, status=400)
+        box.is_opened = True
+        box.opened_at = timezone.now()
+        box.save(update_fields=["is_opened", "opened_at"])
+
+        wallet, _ = CoinWallet.objects.select_for_update().get_or_create(user=request.user)
+        wallet.add_coins(box.reward_coins)
+        QuestEvent.objects.create(user=request.user, event_type="mystery_box", event_date=today, meta=box.place_name)
+
+    ok_map = {
+        "az": f"Gizli Qutu açıldı! +{box.reward_coins} sürpriz Coin qazandınız.",
+        "tr": f"Gizli Kutu açıldı! +{box.reward_coins} sürpriz Coin kazandınız.",
+        "en": f"Mystery Box opened! You won +{box.reward_coins} bonus Coins.",
+    }
+    return JsonResponse({
+        "status": "ok",
+        "reward_coins": box.reward_coins,
+        "new_balance": wallet.coins,
+        "total_earned": wallet.total_earned,
+        "message": ok_map.get(lang, ok_map["az"]),
     })

@@ -287,6 +287,23 @@
         "Həftənin Səyyahı": ["Haftanın Gezgini", "Weekly Traveler"],
         "Üçlü Kəşf": ["Üçlü Keşif", "Category Trio"],
         "Favorit Kolleksiyaçı": ["Favori Koleksiyoncusu", "Favorite Collector"],
+        "Naviqasiya Məqsədi": ["Navigasyon Hedefi", "Navigation Goal"],
+        "Naviqasiya ilə 1 hədəfə çat": ["Navigasyon ile 1 hedefe ulaş", "Reach 1 destination using navigation"],
+        "Dostunla Görüş": ["Arkadaşınla Buluş", "Meet a Friend"],
+        "Bir dostunla real həyatda yaxınlaşaraq görüş (60m)": ["Bir arkadaşınla gerçek hayatta buluş (60m)", "Meet an accepted friend in real life (60m)"],
+        "Restoran Molası": ["Restoran Molası", "Cafe & Restaurant Break"],
+        "Bir restoranda və ya kafedə ən azı 5 dəqiqə vaxt keçir": ["Bir restoranda veya kafede en az 5 dakika vakit geçir", "Spend at least 5 minutes at a restaurant or cafe"],
+        "1 km Yürüş": ["1 km Yürüyüş", "1 km Walk"],
+        "Bu gün piyada cəmi 1000 metr məsafə qət et": ["Bugün yürüyerek toplam 1000 metre mesafe kat et", "Walk a total of 1000 meters today"],
+        "Birlikdə Kəşf": ["Birlikte Keşif", "Explore Together"],
+        "Bir dostunla eyni gün eyni restoran və ya parkı ziyarət et": ["Bir arkadaşınla aynı gün aynı restoran veya parkı ziyaret et", "Visit the same restaurant or park as a friend today"],
+        "Parkda Gizli Qutu": ["Parkta Gizli Kutu", "Park Mystery Box"],
+        "Bu gün yaxınlıqdakı parkda çıxan Gizli Qutunu tap və aç": ["Bugün yakındaki parkta çıkan Gizli Kutuyu bul ve aç", "Find and open today's Mystery Box in a nearby park"],
+        "5 km Həftəlik Yürüş": ["5 km Haftalık Yürüyüş", "5 km Weekly Walk"],
+        "Bu həftə piyada cəmi 5000 metr məsafə qət et": ["Bu hafta yürüyerek toplam 5000 metre mesafe kat et", "Walk a total of 5000 meters this week"],
+        "3 Gizli Qutu": ["3 Gizli Kutu", "3 Mystery Boxes"],
+        "Bu həftə parklarda 3 fərqli Gizli Qutu aç": ["Bu hafta parklarda 3 farklı Gizli Kutu aç", "Open 3 Mystery Boxes in parks this week"],
+        "Gizli Qutu": ["Gizli Kutu", "Mystery Box"],
     };
 
     // Regex əsaslı dinamik tərcümələr

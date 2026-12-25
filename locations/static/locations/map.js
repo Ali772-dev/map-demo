@@ -4667,3 +4667,160 @@ function adminUpdateSpotStay(spot) {
         })
         .catch(() => showTopNotification("Server xətası.", "error"));
 }
+
+
+// ================================
+// GÜNLÜK PARK GİZLİ QUTUSU & PİYADA MƏSAFƏ İZLƏMƏ
+// ================================
+let mysteryBoxMarker = null;
+let mysteryBoxData = null;
+
+function loadDailyMysteryBox() {
+    if (typeof isUserAuthenticated === "undefined" || !isUserAuthenticated) return;
+    if (typeof map === "undefined" || !map || !navigator.onLine) return;
+
+    const pos = (typeof userMarker !== "undefined" && userMarker) ? getMarkerLatLng(userMarker) : null;
+    const qs = pos ? `?lat=${pos.lat.toFixed(6)}&lng=${pos.lng.toFixed(6)}` : "";
+    fetch(`/locations/mystery-box/${qs}`)
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+            if (!data || !data.box || data.box.is_opened) {
+                if (mysteryBoxMarker) {
+                    mysteryBoxMarker.map = null;
+                    mysteryBoxMarker = null;
+                }
+                return;
+            }
+            mysteryBoxData = data.box;
+            renderMysteryBoxMarker(data.box);
+        })
+        .catch(() => {});
+}
+
+function renderMysteryBoxMarker(box) {
+    if (mysteryBoxMarker) {
+        mysteryBoxMarker.map = null;
+        mysteryBoxMarker = null;
+    }
+    const el = document.createElement("div");
+    el.className = "mystery-box-marker";
+    el.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 12 20 22 4 22 4 12"></polyline><rect x="2" y="7" width="20" height="5"></rect><line x1="12" y1="22" x2="12" y2="7"></line><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"></path><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"></path></svg><span>Gizli Qutu</span>`;
+    el.title = `Gizli Qutu — ${box.place_name}`;
+
+    const opts = {
+        position: { lat: box.lat, lng: box.lng },
+        map: map,
+        title: `Gizli Qutu — ${box.place_name}`,
+        content: el,
+        gmpClickable: true,
+    };
+    if (google.maps.CollisionBehavior && google.maps.CollisionBehavior.REQUIRED_AND_HIDES_OPTIONAL) {
+        opts.collisionBehavior = google.maps.CollisionBehavior.REQUIRED_AND_HIDES_OPTIONAL;
+    }
+    mysteryBoxMarker = new google.maps.marker.AdvancedMarkerElement(opts);
+    mysteryBoxMarker.addListener("gmp-click", (e) => {
+        if (e && e.domEvent && typeof e.domEvent.stopPropagation === "function") {
+            e.domEvent.stopPropagation();
+        }
+        suppressNextMapClick = true;
+        setTimeout(() => { suppressNextMapClick = false; }, 120);
+        tryOpenMysteryBox();
+    });
+}
+
+function tryOpenMysteryBox() {
+    if (!mysteryBoxData || mysteryBoxData.is_opened) return;
+    const pos = (typeof userMarker !== "undefined" && userMarker) ? getMarkerLatLng(userMarker) : null;
+    if (!pos) {
+        showTopNotification("Gizli Qutunu açmaq üçün GPS konumunuz aktiv olmalıdır.", "info");
+        return;
+    }
+    const dist = haversineMetersJS(pos.lat, pos.lng, mysteryBoxData.lat, mysteryBoxData.lng);
+    if (dist > 75) {
+        showTopNotification(`Gizli Qutu (${mysteryBoxData.place_name}) ~${Math.round(dist)}m uzaqdadır — yol tarifi başladılır.`, "info");
+        if (typeof showRoute === "function") {
+            showRoute(pos, { lat: mysteryBoxData.lat, lng: mysteryBoxData.lng }, { name: `Gizli Qutu · ${mysteryBoxData.place_name}` });
+        }
+        return;
+    }
+
+    fetch("/locations/mystery-box/open/", {
+        method: "POST",
+        headers: {
+            "X-CSRFToken": getCookie("csrftoken"),
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ lat: pos.lat, lng: pos.lng }),
+    })
+        .then(r => r.json())
+        .then(data => {
+            if (data.status === "ok") {
+                mysteryBoxData.is_opened = true;
+                if (mysteryBoxMarker) {
+                    mysteryBoxMarker.map = null;
+                    mysteryBoxMarker = null;
+                }
+                showTopNotification(data.message);
+                updateWalletUI(data.new_balance, data.total_earned);
+                refreshQuestBadge();
+            } else if (data.message) {
+                showTopNotification(data.message, "info");
+            }
+        })
+        .catch(() => {});
+}
+
+// Piyada yürüş məsafəsi ölçümü (hər 60 metr yeridikdə serverə yazır)
+let lastWalkPos = null;
+let lastWalkTs = 0;
+let pendingWalkMeters = 0;
+
+function trackWalkingDistanceTick() {
+    if (typeof isUserAuthenticated === "undefined" || !isUserAuthenticated) return;
+    if (typeof userMarker === "undefined" || !userMarker) return;
+    const pos = getMarkerLatLng(userMarker);
+    if (!pos) return;
+    const now = Date.now();
+
+    if (lastWalkPos && lastWalkTs) {
+        const dtSec = Math.max(1, (now - lastWalkTs) / 1000);
+        const dist = haversineMetersJS(lastWalkPos.lat, lastWalkPos.lng, pos.lat, pos.lng);
+        const speedMs = dist / dtSec;
+        // Yalnız real piyada hərəkəti (8m..180m və sürət <= 3.6 m/s ~ 13 km/saat)
+        if (dist >= 8 && dist <= 180 && speedMs <= 3.6) {
+            pendingWalkMeters += dist;
+            lastWalkPos = pos;
+            lastWalkTs = now;
+            if (pendingWalkMeters >= 60 && navigator.onLine) {
+                const toSend = Math.round(pendingWalkMeters);
+                pendingWalkMeters = 0;
+                fetch("/locations/quests/log-walk/", {
+                    method: "POST",
+                    headers: {
+                        "X-CSRFToken": getCookie("csrftoken"),
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({ meters: toSend }),
+                }).catch(() => {});
+            }
+        } else if (dist > 180) {
+            // Avtomobil və ya GPS sıçrayışı — yeni baza nöqtəsi götür
+            lastWalkPos = pos;
+            lastWalkTs = now;
+        }
+    } else {
+        lastWalkPos = pos;
+        lastWalkTs = now;
+    }
+
+    // Gizli qutuya 65m yaxınlaşdıqda avtomatik aç
+    if (mysteryBoxData && !mysteryBoxData.is_opened) {
+        const dBox = haversineMetersJS(pos.lat, pos.lng, mysteryBoxData.lat, mysteryBoxData.lng);
+        if (dBox <= 65) {
+            tryOpenMysteryBox();
+        }
+    }
+}
+
+setTimeout(loadDailyMysteryBox, 4500);
+setInterval(trackWalkingDistanceTick, 8000);

@@ -25,6 +25,9 @@ from .models import (
     UserCoupon,
     TourRoute,
     TourRouteClaim,
+    QuestEvent,
+    DailyWalkProgress,
+    DailyMysteryBox,
 )
 
 
@@ -166,3 +169,6 @@ class TourRouteAdmin(admin.ModelAdmin):
 
 
 admin.site.register(TourRouteClaim)
+admin.site.register(QuestEvent)
+admin.site.register(DailyWalkProgress)
+admin.site.register(DailyMysteryBox)

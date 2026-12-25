@@ -1605,17 +1605,7 @@ function updateSidebar(marker) {
     if (checkinBtn) { checkinBtn.style.display = "none"; }
     if (removeMarkerBtn) { removeMarkerBtn.style.display = "inline-flex"; }
     const adminStayBox = document.getElementById("admin-edit-stay-box");
-    const adminStayInput = document.getElementById("admin-edit-stay-input");
-    const adminStaySaveBtn = document.getElementById("admin-save-stay-btn");
-    if (adminStayBox) {
-        if (typeof isSuperuser !== "undefined" && isSuperuser) {
-            adminStayBox.style.display = "flex";
-            if (adminStayInput) adminStayInput.value = String(spot.min_stay_minutes || 0);
-            if (adminStaySaveBtn) adminStaySaveBtn.onclick = () => adminUpdateSpotStay(spot);
-        } else {
-            adminStayBox.style.display = "none";
-        }
-    }
+    if (adminStayBox) { adminStayBox.style.display = "none"; }
     if (adminDeleteBtn) { adminDeleteBtn.style.display = "none"; }
     if (adminAddBox && typeof isSuperuser !== "undefined" && isSuperuser) {
         adminAddBox.style.display = "block";

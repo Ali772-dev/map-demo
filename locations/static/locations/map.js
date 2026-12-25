@@ -601,10 +601,14 @@ function applyCategoryFilter() {
     }
     const currentZoom = map ? map.getZoom() : 15;
     const zoomOk = currentZoom == null || currentZoom >= MIN_SPOT_ZOOM;
+    const compactMode = currentZoom != null && currentZoom < 15;
     coins.forEach(coin => {
         if (!coin.marker) return;
         const categoryOk = activeCategory === "all" || coin.category === activeCategory;
         coin.marker.map = (zoomOk && categoryOk) ? map : null;
+        if (coin.marker.content && coin.marker.content.classList) {
+            coin.marker.content.classList.toggle("is-compact", compactMode);
+        }
     });
 }
 
@@ -2582,14 +2586,28 @@ function loadCoinsFromBackend() {
         .catch(err => console.error(err));
 }
 
+const SPOT_CATEGORY_SVG = {
+    historical: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="22" x2="21" y2="22"></line><line x1="6" y1="18" x2="6" y2="11"></line><line x1="10" y1="18" x2="10" y2="11"></line><line x1="14" y1="18" x2="14" y2="11"></line><line x1="18" y1="18" x2="18" y2="11"></line><polygon points="12 2 20 7 4 7"></polygon></svg>`,
+    restaurant: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8h1a4 4 0 0 1 0 8h-1"></path><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path><line x1="6" y1="1" x2="6" y2="4"></line><line x1="10" y1="1" x2="10" y2="4"></line><line x1="14" y1="1" x2="14" y2="4"></line></svg>`,
+    landmark: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon></svg>`,
+    park: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-7"></path><path d="M17 15H7l5-11 5 11z"></path><path d="M19 19H5l3-4h8l3 4z"></path></svg>`,
+    coin: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v10"></path></svg>`,
+};
+
+const SPOT_CHECK_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+
 function createSpotMarkerElement(spot) {
-    const meta = CATEGORY_META[spot.category] || CATEGORY_META.landmark;
+    const cat = spot.category || "landmark";
+    const iconSvg = SPOT_CATEGORY_SVG[cat] || SPOT_CATEGORY_SVG.landmark;
+    const shortName = String(spot.name || "").trim();
     const el = document.createElement("div");
-    el.className = `spot-marker cat-${spot.category || "landmark"}${spot.collected ? " is-collected" : ""}`;
+    const zoomNow = (typeof map !== "undefined" && map && typeof map.getZoom === "function") ? map.getZoom() : 16;
+    const isCompact = zoomNow < 15;
+    el.className = `spot-marker cat-${cat}${spot.collected ? " is-collected" : ""}${isCompact ? " is-compact" : ""}`;
     el.innerHTML = spot.collected
-        ? `<span>${meta.icon}</span><span>✅</span>`
-        : `<span>${meta.icon}</span><span>+${spot.amount} 🪙</span>`;
-    el.title = `${spot.name} (+${spot.amount} Coin)`;
+        ? `<span class="spot-m-ico">${SPOT_CHECK_SVG}</span><span class="spot-m-name">${escapeHtml(shortName)}</span>`
+        : `<span class="spot-m-ico">${iconSvg}</span><span class="spot-m-amt">+${spot.amount}</span><span class="spot-m-sep">·</span><span class="spot-m-name">${escapeHtml(shortName)}</span>`;
+    el.title = `${shortName} (+${spot.amount} Coin)`;
     return el;
 }
 

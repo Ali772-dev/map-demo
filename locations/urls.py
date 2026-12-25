@@ -56,6 +56,7 @@ urlpatterns = [
     path('admin-api/mystery-spawns/<int:spawn_id>/delete/', views.admin_mystery_spawn_delete_view, name='admin_mystery_spawn_delete'),
     path('live-state/', views.live_state_view, name='live_state'),
     path('set-language/', views.set_language_view, name='set_language'),
+    path('set-map-theme/', views.set_map_theme_view, name='set_map_theme'),
     path('download-apk/', views.download_apk_view, name='download_apk'),
     path('app-version/', views.app_version_view, name='app_version'),
 

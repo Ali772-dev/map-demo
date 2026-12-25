@@ -184,6 +184,55 @@ def set_language_view(request):
     resp.set_cookie("gq_lang", lang, max_age=365 * 24 * 3600, samesite="Lax")
     return resp
 
+
+def _get_user_map_theme(request):
+    if request.user.is_authenticated:
+        prof = getattr(request.user, "profile", None)
+        if prof and getattr(prof, "map_theme", None) in ("dark", "light"):
+            return prof.map_theme
+    ck = request.COOKIES.get("gq_map_theme", "")
+    if ck in ("dark", "light"):
+        return ck
+    return "dark"
+
+
+def set_map_theme_view(request):
+    if request.method != "POST":
+        return JsonResponse({"status": "error"}, status=400)
+    try:
+        payload = json.loads(request.body.decode("utf-8")) if request.body else {}
+    except (ValueError, json.JSONDecodeError):
+        payload = {}
+    theme = str(payload.get("map_theme", "dark")).strip().lower()
+    if theme not in ("dark", "light"):
+        return JsonResponse({"status": "error", "message": "Invalid theme"}, status=400)
+
+    if request.user.is_authenticated:
+        profile, _ = Profile.objects.get_or_create(user=request.user)
+        profile.map_theme = theme
+        profile.save(update_fields=["map_theme"])
+
+    lang = _get_user_lang(request)
+    msg_map = {
+        "dark": {
+            "az": "Xəritə teması: Koyu Obsidyen seçildi.",
+            "tr": "Harita teması: Koyu Obsidyen seçildi.",
+            "en": "Map theme set to Dark Obsidian.",
+        },
+        "light": {
+            "az": "Xəritə teması: Gümüş Minimalist seçildi.",
+            "tr": "Harita teması: Gümüş Minimalist seçildi.",
+            "en": "Map theme set to Silver Minimalist.",
+        },
+    }
+    resp = JsonResponse({
+        "status": "ok",
+        "map_theme": theme,
+        "message": msg_map[theme].get(lang, msg_map[theme]["az"]),
+    })
+    resp.set_cookie("gq_map_theme", theme, max_age=365 * 24 * 3600, samesite="Lax")
+    return resp
+
 ACHIEVEMENT_TRACKS = [
     {
         "key": "historical",
@@ -753,6 +802,7 @@ def map_view(request):
         'user_badge_text': user_badge_text,
         'user_share_live_location': user_share_live_location,
         'user_language': _get_user_lang(request),
+        'user_map_theme': _get_user_map_theme(request),
     }
 
     return render(request, 'locations/map.html', context)

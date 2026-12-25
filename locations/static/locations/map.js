@@ -269,8 +269,11 @@ window.initMap = async function () {
         lastFocus = { lat: latParam, lng: lngParam };
     }
 
-    const savedMapTheme = getSavedMapTheme();
-    document.body.setAttribute("data-map-theme", savedMapTheme);
+    const activeMapTheme = (typeof currentMapTheme !== "undefined" && (currentMapTheme === "light" || currentMapTheme === "dark"))
+        ? currentMapTheme
+        : (localStorage.getItem("gq_map_theme") === "light" ? "light" : "dark");
+    document.body.classList.toggle("map-theme-dark", activeMapTheme === "dark");
+    document.body.classList.toggle("map-theme-light", activeMapTheme === "light");
 
     const mapInitOpts = {
         center: lastFocus,
@@ -286,12 +289,19 @@ window.initMap = async function () {
         fullscreenControl: false,
     };
     if (google.maps.ColorScheme) {
-        mapInitOpts.colorScheme = savedMapTheme === "light"
+        mapInitOpts.colorScheme = activeMapTheme === "light"
             ? google.maps.ColorScheme.LIGHT
             : google.maps.ColorScheme.DARK;
     }
     map = new google.maps.Map(document.getElementById("map"), mapInitOpts);
-    syncMapThemeButtons(savedMapTheme);
+
+    // Gümüş Minimalist filtri yalnız standart xəritədə (peykdə deyil) aktiv olsun
+    const syncMapTypeThemeClass = () => {
+        const mt = map.getMapTypeId ? map.getMapTypeId() : "roadmap";
+        document.body.classList.toggle("map-is-roadmap", mt === "roadmap" || mt === "terrain");
+    };
+    syncMapTypeThemeClass();
+    map.addListener("maptypeid_changed", syncMapTypeThemeClass);
 
     // İki barmaqla xəritəni fırlatma və ya 3D əymə zamanı pusula əl hərəkətinə mane olmasın
     map.addListener("heading_changed", () => {
@@ -4952,33 +4962,3 @@ function adminSaveMysterySpawnFromMarker(marker) {
 }
 
 setTimeout(loadAdminMysterySpawns, 3000);
-
-
-// ================================
-// XƏRİTƏ TEMASI (KOYU OBSİDYEN / GÜMÜŞ MİNİMALİST)
-// ================================
-function getSavedMapTheme() {
-    try {
-        const ls = localStorage.getItem("gq_map_theme");
-        if (ls === "light" || ls === "dark") return ls;
-    } catch (_) {}
-    const ck = getCookie("gq_map_theme");
-    if (ck === "light" || ck === "dark") return ck;
-    return "dark";
-}
-
-function syncMapThemeButtons(mode) {
-    document.querySelectorAll(".map-theme-opt").forEach(btn => {
-        btn.classList.toggle("active", btn.getAttribute("data-map-theme") === mode);
-    });
-}
-
-window.setMapColorTheme = function (mode) {
-    const clean = mode === "light" ? "light" : "dark";
-    try { localStorage.setItem("gq_map_theme", clean); } catch (_) {}
-    document.cookie = `gq_map_theme=${clean}; path=/; max-age=31536000; SameSite=Lax`;
-    document.body.setAttribute("data-map-theme", clean);
-    syncMapThemeButtons(clean);
-    // Google Maps Vector ColorScheme yalnız init zamanı dəyişdiyi üçün hamar yeniləmə
-    window.location.reload();
-};

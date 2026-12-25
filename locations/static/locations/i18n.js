@@ -196,15 +196,13 @@
         "Ayarlar": ["Ayarlar", "Settings"],
         "Tətbiq dili": ["Uygulama dili", "App language"],
         "Xəritə teması": ["Harita teması", "Map theme"],
-        "Gecə / Gündüz rejimi": ["Gece / Gündüz modu", "Dark / Light mode"],
-        "Koyu Obsidyen": ["Koyu Obsidyen", "Dark Obsidian"],
-        "Gümüş Minimalist": ["Gümüş Minimalist", "Silver Minimal"],
-        "Koyu": ["Koyu", "Dark"],
-        "Gümüş": ["Gümüş", "Silver"],
-        "Xəritə görünüşünü seçin: Ay simgəsi ilə Koyu Obsidyen, Günəş simgəsi ilə Gümüş Minimalist rejimə keçin.": [
-            "Harita görünümünü seçin: Ay simgesiyle Koyu Obsidyen, Güneş simgesiyle Gümüş Minimalist moda geçin.",
-            "Choose your map look: Moon for Dark Obsidian, Sun for Silver Minimal."
+        "Gecə / Gündüz rejimi": ["Gece / Gündüz modu", "Night / Day mode"],
+        "Xəritənin görünüşünü Koyu Obsidyen (gecə) və ya Gümüş Minimalist (gündüz) rejiminə keçirin.": [
+            "Harita görünümünü Koyu Obsidyen (gece) veya Gümüş Minimalist (gündüz) moduna geçirin.",
+            "Switch the map appearance between Dark Obsidian (night) and Silver Minimalist (day)."
         ],
+        "Koyu Obsidyen": ["Koyu Obsidyen", "Dark Obsidian"],
+        "Gümüş Minimalist": ["Gümüş Minimalist", "Silver Minimalist"],
         "Bildirişlər seçilmiş dildə gəlir": ["Bildirimler seçilen dilde gelir", "Notifications follow the selected language"],
         "Xəritə interfeysi və standart sistem bildirişləri (coin qazanma, tapşırıq və s.) seçdiyiniz dilə uyğun göstəriləcək.": [
             "Harita arayüzü ve standart sistem bildirimleri (coin kazanma, görev vb.) seçtiğiniz dile göre gösterilecektir.",

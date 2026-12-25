@@ -1052,38 +1052,40 @@
             </section>
 
             <!-- Xəritə Teması: Ay (Koyu Obsidyen) / Günəş (Gümüş Minimalist) -->
-            <section class="panel" style="margin-top:14px;">
+            <section class="panel" style="margin-top:16px;">
                 <div class="panel-header">
                     <h3 style="display:inline-flex; align-items:center; gap:8px;">
                         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <circle cx="12" cy="12" r="5"></circle>
-                            <line x1="12" y1="1" x2="12" y2="3"></line>
-                            <line x1="12" y1="21" x2="12" y2="23"></line>
-                            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                            <line x1="1" y1="12" x2="3" y2="12"></line>
-                            <line x1="21" y1="12" x2="23" y2="12"></line>
-                            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-                            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                            <circle cx="12" cy="12" r="4"></circle>
+                            <path d="M12 2v2"></path>
+                            <path d="M12 20v2"></path>
+                            <path d="m4.93 4.93 1.41 1.41"></path>
+                            <path d="m17.66 17.66 1.41 1.41"></path>
+                            <path d="M2 12h2"></path>
+                            <path d="M20 12h2"></path>
+                            <path d="m6.34 17.66-1.41 1.41"></path>
+                            <path d="m19.07 4.93-1.41 1.41"></path>
                         </svg>
                         <span>Xəritə teması</span>
                     </h3>
                     <span class="panel-note">Gecə / Gündüz rejimi</span>
                 </div>
                 <p style="font-size:13px; color:var(--gq-text-secondary); margin:0 0 14px; line-height:1.5;">
-                    Xəritə görünüşünü seçin: Ay simgəsi ilə Koyu Obsidyen, Günəş simgəsi ilə Gümüş Minimalist rejimə keçin.
+                    Xəritənin görünüşünü Koyu Obsidyen (gecə) və ya Gümüş Minimalist (gündüz) rejiminə keçirin.
                 </p>
-                <div style="display:inline-grid; grid-template-columns:1fr 1fr; gap:8px; width:100%; max-width:360px; padding:5px; border-radius:999px; background:rgba(255,255,255,0.04); border:1px solid var(--gq-border);">
-                    <button type="button" class="inv-btn profile-map-theme-btn" data-map-theme="dark" onclick="setProfileMapTheme('dark')"
-                            style="height:40px; border-radius:999px; display:inline-flex; align-items:center; justify-content:center; gap:7px; font-size:13px; font-weight:500;">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                    <button type="button" class="inv-btn profile-map-theme-btn {% if profile.map_theme != 'light' %}active{% endif %}"
+                            data-map-theme="dark" onclick="setProfileMapTheme('dark')"
+                            style="height:48px; display:inline-flex; align-items:center; justify-content:center; gap:9px; font-size:13.5px; font-weight:500;">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
                         </svg>
                         <span>Koyu Obsidyen</span>
                     </button>
-                    <button type="button" class="inv-btn profile-map-theme-btn" data-map-theme="light" onclick="setProfileMapTheme('light')"
-                            style="height:40px; border-radius:999px; display:inline-flex; align-items:center; justify-content:center; gap:7px; font-size:13px; font-weight:500;">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <button type="button" class="inv-btn profile-map-theme-btn {% if profile.map_theme == 'light' %}active{% endif %}"
+                            data-map-theme="light" onclick="setProfileMapTheme('light')"
+                            style="height:48px; display:inline-flex; align-items:center; justify-content:center; gap:9px; font-size:13.5px; font-weight:500;">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <circle cx="12" cy="12" r="5"></circle>
                             <line x1="12" y1="1" x2="12" y2="3"></line>
                             <line x1="12" y1="21" x2="12" y2="23"></line>
@@ -1207,22 +1209,26 @@
         }
 
         function setProfileMapTheme(mode) {
-            const clean = mode === "light" ? "light" : "dark";
-            try { localStorage.setItem("gq_map_theme", clean); } catch (e) {}
-            document.cookie = `gq_map_theme=${clean}; path=/; max-age=31536000; SameSite=Lax`;
             document.querySelectorAll(".profile-map-theme-btn").forEach(btn => {
-                btn.classList.toggle("active", btn.dataset.mapTheme === clean);
+                btn.classList.toggle("active", btn.dataset.mapTheme === mode);
             });
-            showToast(clean === "dark" ? "Xəritə teması: Koyu Obsidyen" : "Xəritə teması: Gümüş Minimalist");
+            try { localStorage.setItem("gq_map_theme", mode); } catch (e) {}
+            fetch("/locations/set-map-theme/", {
+                method: "POST",
+                headers: {
+                    "X-CSRFToken": getCookie("csrftoken"),
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({ map_theme: mode }),
+            })
+                .then(r => r.json())
+                .then(data => {
+                    if (data && data.message) {
+                        showToast(data.message);
+                    }
+                })
+                .catch(() => showToast("Xəta baş verdi."));
         }
-
-        (function initProfileMapThemeBtn() {
-            let cur = "dark";
-            try { cur = localStorage.getItem("gq_map_theme") || "dark"; } catch (e) {}
-            document.querySelectorAll(".profile-map-theme-btn").forEach(btn => {
-                btn.classList.toggle("active", btn.dataset.mapTheme === cur);
-            });
-        })();
 
         function setProfileLanguage(lang) {
             if (window.GeoQuestI18n && typeof window.GeoQuestI18n.setLang === "function") {

@@ -3400,11 +3400,6 @@ body.offline-map-open .fab-group {
     animation: coinBump 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Xəritə Temaları (Ay: Koyu Obsidyen / Günəş: Gümüş Minimalist) */
-body[data-map-theme="dark"] #map .gm-style > div:first-child {
-    filter: saturate(0.75) contrast(1.05) brightness(0.95);
-}
-
 /* ==========================================================================
    BÖLGƏSƏL & AVTOMATİK BİLDİRİŞLƏR (WEB BANNER + ADMİN PANEL)
    ========================================================================== */
@@ -3626,4 +3621,98 @@ body[data-map-theme="dark"] #map .gm-style > div:first-child {
         animation-duration: 0.01ms !important;
         transition-duration: 0.01ms !important;
     }
+}
+
+
+/* ==========================================================================
+   iOS 26 LIQUID GLASS + KOYU OBSİDYEN / GÜMÜŞ MİNİMALİST XƏRİTƏ TEMASI
+   ========================================================================== */
+.search-bar-container,
+.navbar,
+.fab-btn,
+.cat-chip,
+.map-layers-popover,
+.nav-hud,
+.nav-add-stop-bar,
+.geo-push-banner {
+    background: rgba(18, 19, 24, 0.74) !important;
+    backdrop-filter: blur(26px) saturate(185%) !important;
+    -webkit-backdrop-filter: blur(26px) saturate(185%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+}
+
+.cat-chip.active {
+    background: rgba(245, 245, 247, 0.94) !important;
+    color: #111215 !important;
+    border-color: rgba(255, 255, 255, 0.65) !important;
+}
+
+.search-bar-container {
+    border-radius: 999px !important;
+}
+
+.navbar {
+    border-radius: 999px !important;
+}
+
+.fab-btn {
+    border-radius: 14px !important;
+}
+
+#sidebar {
+    background: rgba(18, 19, 24, 0.84) !important;
+    backdrop-filter: blur(28px) saturate(185%) !important;
+    -webkit-backdrop-filter: blur(28px) saturate(185%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+}
+
+/* Mobil iOS 26 Üzən Şüşə Alt Dock */
+@media (max-width: 768px) {
+    .mobile-bottom-nav {
+        left: 14px !important;
+        right: 14px !important;
+        width: auto !important;
+        bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+        height: 60px !important;
+        border-radius: 28px !important;
+        background: rgba(18, 19, 24, 0.78) !important;
+        backdrop-filter: blur(28px) saturate(190%) !important;
+        -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
+        border: 1px solid rgba(255, 255, 255, 0.15) !important;
+        box-shadow: 0 14px 38px rgba(0, 0, 0, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.13) !important;
+        padding: 0 6px !important;
+    }
+
+    .mbn-item.active {
+        color: #e5b96e !important;
+    }
+
+    #sidebar {
+        bottom: calc(80px + env(safe-area-inset-bottom, 0px)) !important;
+        border-radius: 24px !important;
+    }
+}
+
+/* Rejim 1: Koyu Obsidyen — altın haşiyəli kartlar */
+body.map-theme-dark #map {
+    background: #12141a;
+}
+
+body.map-theme-dark .spot-marker:not(.is-collected) {
+    background: rgba(20, 21, 26, 0.94);
+    border-color: rgba(229, 185, 110, 0.42);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Rejim 2: Gümüş Minimalist — təmiz açıq gümüş xəritə (yalnız standart xəritədə) */
+body.map-theme-light.map-is-roadmap #map .gm-style > div:first-child > div:first-child {
+    filter: saturate(0.42) contrast(1.03) brightness(1.02);
+}
+
+body.map-theme-light .spot-marker:not(.is-collected) {
+    background: rgba(20, 21, 26, 0.96);
+    border-color: rgba(255, 255, 255, 0.18);
+    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.28);
 }

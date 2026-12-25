@@ -163,11 +163,16 @@ class Profile(models.Model):
         ('tr', 'Türkçe'),
         ('en', 'English'),
     ]
+    MAP_THEME_CHOICES = [
+        ('dark', 'Koyu Obsidyen'),
+        ('light', 'Gümüş Minimalist'),
+    ]
     latitude = models.FloatField(null=True, blank=True)
     longitude = models.FloatField(null=True, blank=True)
     last_location_at = models.DateTimeField(null=True, blank=True)
     share_live_location = models.BooleanField(default=False, verbose_name="Canlı Konumu Dostlarla Paylaş")
     language = models.CharField(max_length=5, choices=LANGUAGE_CHOICES, default='az', verbose_name="Dil")
+    map_theme = models.CharField(max_length=12, choices=MAP_THEME_CHOICES, default='dark', verbose_name="Xəritə Teması")
     streak_days = models.PositiveIntegerField(default=0, verbose_name="Günlük Seri")
     best_streak = models.PositiveIntegerField(default=0, verbose_name="Ən Yaxşı Seri")
     last_streak_date = models.DateField(null=True, blank=True, verbose_name="Son Seri Tarixi")

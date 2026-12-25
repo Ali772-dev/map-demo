@@ -4698,10 +4698,10 @@ def open_mystery_box_view(request):
         u_lng = payload.get("lng")
         if u_lat is not None and u_lng is not None:
             dist = _haversine_meters(float(u_lat), float(u_lng), float(box.latitude), float(box.longitude))
-            if dist > 75:
+            if dist > 20:
                 return JsonResponse({
                     "status": "error",
-                    "message": _t_msg("too_far", lang, radius=75, dist=round(dist)),
+                    "message": _t_msg("too_far", lang, radius=20, dist=round(dist)),
                 }, status=400)
     except (ValueError, TypeError, json.JSONDecodeError):
         return JsonResponse({"status": "error", "message": "Invalid payload"}, status=400)

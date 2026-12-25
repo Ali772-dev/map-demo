@@ -4777,7 +4777,7 @@ function tryOpenMysteryBox() {
         return;
     }
     const dist = haversineMetersJS(pos.lat, pos.lng, mysteryBoxData.lat, mysteryBoxData.lng);
-    if (dist > 75) {
+    if (dist > 20) {
         showTopNotification(`Gizli Qutu (${mysteryBoxData.place_name}) ~${Math.round(dist)}m uzaqdadır — yol tarifi başladılır.`, "info");
         if (typeof showRoute === "function") {
             showRoute(pos, { lat: mysteryBoxData.lat, lng: mysteryBoxData.lng }, { name: `Gizli Qutu · ${mysteryBoxData.place_name}` });
@@ -4854,10 +4854,10 @@ function trackWalkingDistanceTick() {
         lastWalkTs = now;
     }
 
-    // Gizli qutuya 65m yaxınlaşdıqda avtomatik aç
+    // Gizli qutuya 20m yaxınlaşdıqda avtomatik aç
     if (mysteryBoxData && !mysteryBoxData.is_opened) {
         const dBox = haversineMetersJS(pos.lat, pos.lng, mysteryBoxData.lat, mysteryBoxData.lng);
-        if (dBox <= 65) {
+        if (dBox <= 20) {
             tryOpenMysteryBox();
         }
     }

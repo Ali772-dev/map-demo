@@ -2734,12 +2734,14 @@ function openSpotSidebar(spot) {
         const stayBadge = (spot.min_stay_minutes && spot.min_stay_minutes > 0)
             ? `<span class="spot-pill">Min. qalma: ${spot.min_stay_minutes} dəq</span>`
             : "";
+        const cooldownBadge = (spot.collected && spot.next_reset_label)
+            ? `<span class="spot-pill visited">Yenilənmə: ${escapeHtml(spot.next_reset_label)}</span>`
+            : (spot.collected
+                ? `<span class="spot-pill visited">Ziyarət edildi</span>`
+                : `<span class="spot-pill reward">+${spot.amount} Coin Mükafat</span>`);
         badgesDiv.innerHTML = `
             <span class="spot-pill">${escapeHtml(spot.category_label || meta.label)}</span>
-            ${spot.collected
-                ? `<span class="spot-pill visited">Ziyarət edildi</span>`
-                : `<span class="spot-pill reward">+${spot.amount} Coin Mükafat</span>`
-            }
+            ${cooldownBadge}
             ${stayBadge}
         `;
     }
@@ -2786,15 +2788,34 @@ function openSpotSidebar(spot) {
 
     if (checkinBtn) {
         checkinBtn.style.display = "inline-flex";
-        if (spot.visited_today) {
+        if (spot.collected || spot.visited_today) {
             checkinBtn.disabled = true;
-            checkinBtn.textContent = "✅ Bu gün ziyarət edildi (Sabah yenidən!)";
+            const waitLabel = spot.next_reset_label ? ` (${spot.next_reset_label})` : "";
+            const lang = (typeof currentAppLang !== "undefined") ? currentAppLang : "az";
+            if (lang === "tr") {
+                checkinBtn.textContent = spot.next_reset_label
+                    ? `Alındı · Yenilenmesine ${spot.next_reset_label}`
+                    : "Alındı · 00:00'da yenilenir";
+            } else if (lang === "en") {
+                checkinBtn.textContent = spot.next_reset_label
+                    ? `Claimed · Resets in ${spot.next_reset_label}`
+                    : "Claimed · Resets at 00:00";
+            } else {
+                checkinBtn.textContent = spot.next_reset_label
+                    ? `Alındı · Yenilənməsinə ${spot.next_reset_label}`
+                    : `Alındı · 00:00-da yenilənir${waitLabel}`;
+            }
             checkinBtn.onclick = null;
         } else {
             checkinBtn.disabled = false;
-            checkinBtn.textContent = spot.collected
-                ? "🧭 Gündəlik Ziyarət (+5 Coin & Ünvan Sayı)"
-                : `🪙 Ziyarət Et & +${spot.amount} Coin Al`;
+            const lang = (typeof currentAppLang !== "undefined") ? currentAppLang : "az";
+            if (lang === "tr") {
+                checkinBtn.textContent = `Ziyaret Et & +${spot.amount} Coin Al`;
+            } else if (lang === "en") {
+                checkinBtn.textContent = `Visit & Claim +${spot.amount} Coin`;
+            } else {
+                checkinBtn.textContent = `Ziyarət Et & +${spot.amount} Coin Al`;
+            }
             checkinBtn.onclick = () => {
                 if (!isUserAuthenticated) {
                     showTopNotification("Coin qazanmaq üçün daxil olun!", "info");
@@ -2803,7 +2824,7 @@ function openSpotSidebar(spot) {
                 }
                 const userPos = getMarkerLatLng(userMarker);
                 if (!userPos) {
-                    showTopNotification("📍 Ziyarəti təsdiqləmək üçün GPS konumunuz aktiv olmalıdır.", "error");
+                    showTopNotification("Ziyarəti təsdiqləmək üçün GPS konumunuz aktiv olmalıdır.", "error");
                     return;
                 }
                 collectCoin(spot, userPos, true);
@@ -2869,6 +2890,10 @@ function collectCoin(spot, userPos = null, manualAttempt = false) {
             }
             spot.collected = true;
             spot.visited_today = true;
+            if (data.cooldown_seconds !== undefined) spot.cooldown_seconds = data.cooldown_seconds;
+            if (data.next_reset_label !== undefined) spot.next_reset_label = data.next_reset_label;
+            if (data.claims_today !== undefined) spot.claims_today = data.claims_today;
+            if (data.daily_cap !== undefined) spot.daily_cap = data.daily_cap;
             if (spot.marker) {
                 spot.marker.content = createSpotMarkerElement(spot);
             }

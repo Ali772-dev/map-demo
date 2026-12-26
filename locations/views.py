@@ -2176,19 +2176,25 @@ def get_coins(request):
         if category and category != 'all':
             coins_queryset = coins_queryset.filter(category=category)
 
-        today = timezone.localdate()
-        collected_ids = set()
-        visited_today_ids = set()
+        now_utc = timezone.now()
+        lang = _get_user_lang(request)
+        recent_claims_by_coin = {}
         if request.user.is_authenticated:
-            collected_ids = set(
-                CollectedCoin.objects.filter(user=request.user).values_list('coin_id', flat=True)
-            )
-            visited_today_ids = set(
-                SpotVisit.objects.filter(user=request.user, visit_date=today).values_list('coin_id', flat=True)
-            )
+            cutoff = now_utc - timedelta(hours=48)
+            for cid, ts in CollectedCoin.objects.filter(
+                user=request.user,
+                collected_at__gte=cutoff,
+            ).values_list('coin_id', 'collected_at'):
+                recent_claims_by_coin.setdefault(cid, []).append(ts)
 
         coins = []
         for c in coins_queryset:
+            if request.user.is_authenticated:
+                cd = _compute_spot_cooldown(c, recent_claims_by_coin.get(c.id, []), now_utc=now_utc, lang=lang)
+                is_locked = not cd["can_collect"]
+            else:
+                cd = {"remaining_seconds": 0, "next_reset_label": "", "claims_today": 0, "daily_cap": 2 if c.category == "restaurant" else 1}
+                is_locked = False
             coins.append({
                 'id': c.id,
                 'name': c.name,
@@ -2202,12 +2208,120 @@ def get_coins(request):
                 'min_stay_minutes': int(c.min_stay_minutes or 0),
                 'lat': float(c.latitude),
                 'lng': float(c.longitude),
-                'collected': c.id in collected_ids,
-                'visited_today': c.id in visited_today_ids,
+                'collected': is_locked,
+                'visited_today': is_locked,
+                'cooldown_seconds': cd["remaining_seconds"],
+                'next_reset_label': cd["next_reset_label"],
+                'claims_today': cd["claims_today"],
+                'daily_cap': cd["daily_cap"],
             })
         return JsonResponse(coins, safe=False)
     except Exception:
         return JsonResponse([], safe=False)
+
+
+def _get_spot_timezone(lat, lng):
+    """Məkanın koordinatına görə bölgə saat qurşağını qaytarır (AZ: UTC+4, TR: UTC+3, digər: boylam)."""
+    from datetime import timezone as dt_timezone
+    try:
+        lat_f = float(lat)
+        lng_f = float(lng)
+    except (TypeError, ValueError):
+        return dt_timezone(timedelta(hours=4))
+    if 44.5 <= lng_f <= 51.0 and 38.0 <= lat_f <= 42.2:
+        return dt_timezone(timedelta(hours=4))  # Azərbaycan (Asia/Baku)
+    if 25.5 <= lng_f < 44.5 and 35.5 <= lat_f <= 42.5:
+        return dt_timezone(timedelta(hours=3))  # Türkiyə (Europe/Istanbul)
+    offset_h = max(-12, min(14, int(round(lng_f / 15.0))))
+    return dt_timezone(timedelta(hours=offset_h))
+
+
+def _format_cooldown_text(seconds, lang="az"):
+    secs = max(0, int(seconds))
+    hours, rem = divmod(secs, 3600)
+    minutes = (rem + 59) // 60
+    if minutes == 60:
+        hours += 1
+        minutes = 0
+    if lang == "tr":
+        if hours > 0 and minutes > 0:
+            return f"{hours} saat {minutes} dk"
+        if hours > 0:
+            return f"{hours} saat"
+        return f"{max(1, minutes)} dk"
+    if lang == "en":
+        if hours > 0 and minutes > 0:
+            return f"{hours}h {minutes}m"
+        if hours > 0:
+            return f"{hours}h"
+        return f"{max(1, minutes)}m"
+    # az
+    if hours > 0 and minutes > 0:
+        return f"{hours} saat {minutes} dəq"
+    if hours > 0:
+        return f"{hours} saat"
+    return f"{max(1, minutes)} dəq"
+
+
+def _compute_spot_cooldown(coin, recent_claim_timestamps, now_utc=None, lang="az"):
+    """
+    - Restoran & Kafe: 5 saatdan 1 yenilənir, gün ərzində maksimum 2 dəfə.
+    - Digər məkanlar (park, tarixi, görməli yerlər): yerli saat 00:00-da sıfırlanır (gündə 1 dəfə).
+    """
+    from datetime import timezone as dt_timezone
+    if now_utc is None:
+        now_utc = timezone.now()
+    spot_tz = _get_spot_timezone(coin.latitude, coin.longitude)
+    local_now = now_utc.astimezone(spot_tz)
+    local_day_start = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
+    next_midnight_local = local_day_start + timedelta(days=1)
+    local_day_start_utc = local_day_start.astimezone(dt_timezone.utc)
+    next_midnight_utc = next_midnight_local.astimezone(dt_timezone.utc)
+
+    todays_claims = sorted(
+        [ts for ts in recent_claim_timestamps if ts >= local_day_start_utc],
+        reverse=True,
+    )
+    claims_today = len(todays_claims)
+    is_restaurant = (getattr(coin, "category", "") == "restaurant")
+    daily_cap = 2 if is_restaurant else 1
+
+    if claims_today >= daily_cap:
+        rem_sec = max(1, int((next_midnight_utc - now_utc).total_seconds()))
+        return {
+            "can_collect": False,
+            "remaining_seconds": rem_sec,
+            "next_reset_label": _format_cooldown_text(rem_sec, lang),
+            "claims_today": claims_today,
+            "daily_cap": daily_cap,
+            "local_date": local_now.date(),
+            "reason": "daily_cap",
+        }
+
+    if is_restaurant and claims_today > 0:
+        cooldown_end = todays_claims[0] + timedelta(hours=5)
+        unlock_at = min(cooldown_end, next_midnight_utc)
+        if now_utc < unlock_at:
+            rem_sec = max(1, int((unlock_at - now_utc).total_seconds()))
+            return {
+                "can_collect": False,
+                "remaining_seconds": rem_sec,
+                "next_reset_label": _format_cooldown_text(rem_sec, lang),
+                "claims_today": claims_today,
+                "daily_cap": daily_cap,
+                "local_date": local_now.date(),
+                "reason": "cooldown",
+            }
+
+    return {
+        "can_collect": True,
+        "remaining_seconds": 0,
+        "next_reset_label": "",
+        "claims_today": claims_today,
+        "daily_cap": daily_cap,
+        "local_date": local_now.date(),
+        "reason": "",
+    }
 
 
 # -----------------------------
@@ -2248,11 +2362,33 @@ def collect_coin(request, coin_id):
                 except (ValueError, TypeError, json.JSONDecodeError):
                     return JsonResponse({"status": "error", "message": "Invalid payload"}, status=400)
 
-            today = timezone.localdate()
+            now_ts = timezone.now()
+            recent_ts_list = list(
+                CollectedCoin.objects.filter(
+                    user=request.user,
+                    coin=coin,
+                    collected_at__gte=now_ts - timedelta(hours=48),
+                ).values_list("collected_at", flat=True)
+            )
+            cd_state = _compute_spot_cooldown(coin, recent_ts_list, now_utc=now_ts, lang=lang)
+            if not cd_state["can_collect"]:
+                wait_txt = cd_state["next_reset_label"]
+                cd_msg_map = {
+                    "az": f"Bu məkan artıq alınıb. Yenilənməsinə {wait_txt} qaldı.",
+                    "tr": f"Bu mekan zaten alındı. Yenilenmesine {wait_txt} kaldı.",
+                    "en": f"Already claimed. Resets in {wait_txt}.",
+                }
+                return JsonResponse({
+                    "status": "error",
+                    "cooldown_seconds": cd_state["remaining_seconds"],
+                    "next_reset_label": wait_txt,
+                    "message": cd_msg_map.get(lang, cd_msg_map["az"]),
+                }, status=400)
+
+            local_date = cd_state["local_date"]
             # Restoran/kafe və ya admin tərəfindən minimum qalma müddəti təyin edilən məkanlar
             min_stay_min = int(getattr(coin, "min_stay_minutes", 0) or 0)
-            if min_stay_min > 0 and not SpotVisit.objects.filter(user=request.user, coin=coin, visit_date=today).exists():
-                now_ts = timezone.now()
+            if min_stay_min > 0:
                 required_sec = min_stay_min * 60
                 session, created = SpotStaySession.objects.get_or_create(
                     user=request.user,
@@ -2286,30 +2422,36 @@ def collect_coin(request, coin_id):
                     session.delete()
 
             with transaction.atomic():
-                _, visit_created = SpotVisit.objects.get_or_create(
-                    user=request.user,
-                    coin=coin,
-                    visit_date=today,
+                wallet, _ = CoinWallet.objects.select_for_update().get_or_create(user=request.user)
+                locked_now = timezone.now()
+                locked_ts = list(
+                    CollectedCoin.objects.filter(
+                        user=request.user,
+                        coin=coin,
+                        collected_at__gte=locked_now - timedelta(hours=48),
+                    ).values_list("collected_at", flat=True)
                 )
-                if not visit_created:
+                locked_cd = _compute_spot_cooldown(coin, locked_ts, now_utc=locked_now, lang=lang)
+                if not locked_cd["can_collect"]:
+                    wait_txt = locked_cd["next_reset_label"]
                     return JsonResponse({
                         "status": "error",
-                        "message": _t_msg("already_visited_today", lang),
+                        "cooldown_seconds": locked_cd["remaining_seconds"],
+                        "next_reset_label": wait_txt,
+                        "message": f"Yenilənməsinə {wait_txt} qaldı.",
                     }, status=400)
 
-                already_collected = CollectedCoin.objects.filter(user=request.user, coin=coin).exists()
-                wallet, _ = CoinWallet.objects.select_for_update().get_or_create(user=request.user)
-
-                if not already_collected:
-                    coin_amount = getattr(coin, 'amount', 15)
-                    CollectedCoin.objects.create(user=request.user, coin=coin)
-                    msg = _t_msg("coin_collected", lang, name=coin.name, amount=coin_amount)
-                else:
-                    coin_amount = 5
-                    msg = _t_msg("daily_visit_collected", lang, name=coin.name, amount=coin_amount)
+                coin_amount = getattr(coin, 'amount', 15)
+                new_claim = CollectedCoin.objects.create(user=request.user, coin=coin)
+                SpotVisit.objects.get_or_create(
+                    user=request.user,
+                    coin=coin,
+                    visit_date=local_date,
+                )
+                msg = _t_msg("coin_collected", lang, name=coin.name, amount=coin_amount)
 
                 wallet.add_coins(coin_amount)
-                _check_friend_same_spot(request.user, coin, today)
+                _check_friend_same_spot(request.user, coin, local_date)
                 streak_bonus = _update_user_streak(request.user, wallet)
                 if streak_bonus:
                     msg += f" (+{streak_bonus} Streak Bonus)"
@@ -2317,10 +2459,21 @@ def collect_coin(request, coin_id):
                 if ref_bonus:
                     msg += f" (+{ref_bonus} Referral Bonus)"
 
+                after_cd = _compute_spot_cooldown(
+                    coin,
+                    locked_ts + [new_claim.collected_at],
+                    now_utc=locked_now,
+                    lang=lang,
+                )
+
             return JsonResponse({
                 "status": "ok",
                 "new_balance": wallet.coins,
                 "total_earned": wallet.total_earned,
+                "cooldown_seconds": after_cd["remaining_seconds"],
+                "next_reset_label": after_cd["next_reset_label"],
+                "claims_today": after_cd["claims_today"],
+                "daily_cap": after_cd["daily_cap"],
                 "message": msg,
             })
 

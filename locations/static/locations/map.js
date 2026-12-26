@@ -3218,10 +3218,15 @@ function toggleAdminAllUsers(btn) {
             clearPlayerMarkers();
             const players = data.players || [];
             if (players.length === 0) {
-                showTopNotification("🛡️ Konumu qeydə alınmış istifadəçi yoxdur.", "info");
+                showTopNotification("Xəritədə göstəriləcək şübhəli (Anti-Hile) və ya izləmədə olan istifadəçi yoxdur.", "info");
                 return;
             }
+            let suspectCount = 0;
+            let watchCount = 0;
             players.forEach(p => {
+                if (p.is_suspect) suspectCount++;
+                if (p.admin_watch_on_map) watchCount++;
+
                 const wrapper = document.createElement("div");
                 wrapper.className = "map-player-marker";
                 wrapper.style.cursor = "pointer";
@@ -3230,14 +3235,15 @@ function toggleAdminAllUsers(btn) {
                 avatarWrap.className = "map-user-marker";
                 const img = document.createElement("img");
                 img.className = "map-user-avatar";
-                img.style.borderColor = !p.is_active ? "#ef4444" : (p.share_live_location ? "#10b981" : "#f59e0b");
+                img.style.borderColor = (!p.is_active || p.is_suspect) ? "#ef4444" : "#d4a259";
                 img.src = p.avatar_url || defaultAvatarUrl;
                 img.alt = p.display_name || p.username;
                 avatarWrap.appendChild(img);
 
                 const tag = document.createElement("span");
                 tag.className = "map-player-tag";
-                tag.textContent = `${!p.is_active ? "🚫 " : ""}${p.display_name || p.username}`;
+                const prefix = !p.is_active ? "[Ban] " : (p.is_suspect ? "[Şübhəli] " : "");
+                tag.textContent = `${prefix}${p.display_name || p.username}`;
 
                 wrapper.appendChild(avatarWrap);
                 wrapper.appendChild(tag);
@@ -3259,7 +3265,7 @@ function toggleAdminAllUsers(btn) {
                 });
                 playerMarkers.push(pm);
             });
-            showTopNotification(`🛡️ Admin: ${players.length} istifadəçinin yeri xəritədə göstərildi.`);
+            showTopNotification(`Admin Radar: ${players.length} istifadəçi (${suspectCount} şübhəli, ${watchCount} izləmədə).`);
         })
         .catch(() => showTopNotification("İstifadəçilər yüklənmədi.", "error"));
 }
@@ -3520,10 +3526,15 @@ function toggleAdminAllUsers(btn) {
             clearPlayerMarkers();
             const players = data.players || [];
             if (players.length === 0) {
-                showTopNotification("🛡️ Konumu qeydə alınmış istifadəçi yoxdur.", "info");
+                showTopNotification("Xəritədə göstəriləcək şübhəli (Anti-Hile) və ya izləmədə olan istifadəçi yoxdur.", "info");
                 return;
             }
+            let suspectCount = 0;
+            let watchCount = 0;
             players.forEach(p => {
+                if (p.is_suspect) suspectCount++;
+                if (p.admin_watch_on_map) watchCount++;
+
                 const wrapper = document.createElement("div");
                 wrapper.className = "map-player-marker";
                 wrapper.style.cursor = "pointer";
@@ -3532,14 +3543,15 @@ function toggleAdminAllUsers(btn) {
                 avatarWrap.className = "map-user-marker";
                 const img = document.createElement("img");
                 img.className = "map-user-avatar";
-                img.style.borderColor = !p.is_active ? "#ef4444" : (p.share_live_location ? "#10b981" : "#f59e0b");
+                img.style.borderColor = (!p.is_active || p.is_suspect) ? "#ef4444" : "#d4a259";
                 img.src = p.avatar_url || defaultAvatarUrl;
                 img.alt = p.display_name || p.username;
                 avatarWrap.appendChild(img);
 
                 const tag = document.createElement("span");
                 tag.className = "map-player-tag";
-                tag.textContent = `${!p.is_active ? "🚫 " : ""}${p.display_name || p.username}`;
+                const prefix = !p.is_active ? "[Ban] " : (p.is_suspect ? "[Şübhəli] " : "");
+                tag.textContent = `${prefix}${p.display_name || p.username}`;
 
                 wrapper.appendChild(avatarWrap);
                 wrapper.appendChild(tag);
@@ -3561,7 +3573,7 @@ function toggleAdminAllUsers(btn) {
                 });
                 playerMarkers.push(pm);
             });
-            showTopNotification(`🛡️ Admin: ${players.length} istifadəçinin yeri xəritədə göstərildi.`);
+            showTopNotification(`Admin Radar: ${players.length} istifadəçi (${suspectCount} şübhəli, ${watchCount} izləmədə).`);
         })
         .catch(() => showTopNotification("İstifadəçilər yüklənmədi.", "error"));
 }
@@ -3697,10 +3709,15 @@ function toggleAdminAllUsers(btn) {
             clearPlayerMarkers();
             const players = data.players || [];
             if (players.length === 0) {
-                showTopNotification("🛡️ Konumu qeydə alınmış istifadəçi yoxdur.", "info");
+                showTopNotification("Xəritədə göstəriləcək şübhəli (Anti-Hile) və ya izləmədə olan istifadəçi yoxdur.", "info");
                 return;
             }
+            let suspectCount = 0;
+            let watchCount = 0;
             players.forEach(p => {
+                if (p.is_suspect) suspectCount++;
+                if (p.admin_watch_on_map) watchCount++;
+
                 const wrapper = document.createElement("div");
                 wrapper.className = "map-player-marker";
                 wrapper.style.cursor = "pointer";
@@ -3709,14 +3726,15 @@ function toggleAdminAllUsers(btn) {
                 avatarWrap.className = "map-user-marker";
                 const img = document.createElement("img");
                 img.className = "map-user-avatar";
-                img.style.borderColor = !p.is_active ? "#ef4444" : (p.share_live_location ? "#10b981" : "#f59e0b");
+                img.style.borderColor = (!p.is_active || p.is_suspect) ? "#ef4444" : "#d4a259";
                 img.src = p.avatar_url || defaultAvatarUrl;
                 img.alt = p.display_name || p.username;
                 avatarWrap.appendChild(img);
 
                 const tag = document.createElement("span");
                 tag.className = "map-player-tag";
-                tag.textContent = `${!p.is_active ? "🚫 " : ""}${p.display_name || p.username}`;
+                const prefix = !p.is_active ? "[Ban] " : (p.is_suspect ? "[Şübhəli] " : "");
+                tag.textContent = `${prefix}${p.display_name || p.username}`;
 
                 wrapper.appendChild(avatarWrap);
                 wrapper.appendChild(tag);
@@ -3738,7 +3756,7 @@ function toggleAdminAllUsers(btn) {
                 });
                 playerMarkers.push(pm);
             });
-            showTopNotification(`🛡️ Admin: ${players.length} istifadəçinin yeri xəritədə göstərildi.`);
+            showTopNotification(`Admin Radar: ${players.length} istifadəçi (${suspectCount} şübhəli, ${watchCount} izləmədə).`);
         })
         .catch(() => showTopNotification("İstifadəçilər yüklənmədi.", "error"));
 }

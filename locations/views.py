@@ -1819,6 +1819,7 @@ def _build_profile_context(target_user, viewer_user):
         'recovery_codes_count': RecoveryCode.objects.filter(user=target_user, used=False).count() if is_owner else 0,
         'my_reports': list(UserReport.objects.filter(user=target_user)[:8]) if is_owner else [],
         'referral_count': Profile.objects.filter(referred_by=target_user).count(),
+        'has_open_cheat_alert': CheatAlert.objects.filter(user=target_user, is_resolved=False).exists() if (viewer_user.is_authenticated and viewer_user.is_superuser) else False,
     }
 
 
@@ -2005,24 +2006,55 @@ def admin_toggle_ban_view(request, user_id):
 
 
 @login_required
+def admin_toggle_watch_view(request, user_id):
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+    if request.method != "POST":
+        return JsonResponse({"status": "error", "message": "POST tələb olunur."}, status=405)
+
+    target = get_object_or_404(User, id=user_id)
+    profile, _ = Profile.objects.get_or_create(user=target)
+    profile.admin_watch_on_map = not bool(profile.admin_watch_on_map)
+    profile.save(update_fields=["admin_watch_on_map"])
+    msg = (
+        f"'{profile.display_name}' xəritədə izləməyə alındı (ON)."
+        if profile.admin_watch_on_map
+        else f"'{profile.display_name}' xəritədə izləmədən çıxarıldı (OFF)."
+    )
+    return JsonResponse({
+        "status": "ok",
+        "admin_watch_on_map": profile.admin_watch_on_map,
+        "message": msg,
+    })
+
+
+@login_required
 def admin_all_locations_view(request):
     if not request.user.is_superuser:
         return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+
+    suspect_ids = set(
+        CheatAlert.objects.filter(is_resolved=False).values_list("user_id", flat=True)
+    )
 
     profiles = (
         Profile.objects
         .select_related('user', 'active_frame')
         .exclude(user=request.user)
         .filter(latitude__isnull=False, longitude__isnull=False)
+        .filter(Q(admin_watch_on_map=True) | Q(user_id__in=suspect_ids))
     )
     players = []
     for p in profiles:
+        is_suspect = p.user_id in suspect_ids
         players.append({
             "username": p.user.username,
             "display_name": p.display_name,
             "public_id": p.public_id,
             "is_active": p.user.is_active,
             "share_live_location": p.share_live_location,
+            "admin_watch_on_map": bool(p.admin_watch_on_map),
+            "is_suspect": is_suspect,
             "profile_url": f"/locations/u/{p.public_id}/",
             "lat": float(p.latitude),
             "lng": float(p.longitude),
@@ -3171,6 +3203,7 @@ def _build_profile_context(target_user, viewer_user):
         'recovery_codes_count': RecoveryCode.objects.filter(user=target_user, used=False).count() if is_owner else 0,
         'my_reports': list(UserReport.objects.filter(user=target_user)[:8]) if is_owner else [],
         'referral_count': Profile.objects.filter(referred_by=target_user).count(),
+        'has_open_cheat_alert': CheatAlert.objects.filter(user=target_user, is_resolved=False).exists() if (viewer_user.is_authenticated and viewer_user.is_superuser) else False,
     }
 
 
@@ -3357,24 +3390,55 @@ def admin_toggle_ban_view(request, user_id):
 
 
 @login_required
+def admin_toggle_watch_view(request, user_id):
+    if not request.user.is_superuser:
+        return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+    if request.method != "POST":
+        return JsonResponse({"status": "error", "message": "POST tələb olunur."}, status=405)
+
+    target = get_object_or_404(User, id=user_id)
+    profile, _ = Profile.objects.get_or_create(user=target)
+    profile.admin_watch_on_map = not bool(profile.admin_watch_on_map)
+    profile.save(update_fields=["admin_watch_on_map"])
+    msg = (
+        f"'{profile.display_name}' xəritədə izləməyə alındı (ON)."
+        if profile.admin_watch_on_map
+        else f"'{profile.display_name}' xəritədə izləmədən çıxarıldı (OFF)."
+    )
+    return JsonResponse({
+        "status": "ok",
+        "admin_watch_on_map": profile.admin_watch_on_map,
+        "message": msg,
+    })
+
+
+@login_required
 def admin_all_locations_view(request):
     if not request.user.is_superuser:
         return JsonResponse({"status": "error", "message": "İcazəniz yoxdur."}, status=403)
+
+    suspect_ids = set(
+        CheatAlert.objects.filter(is_resolved=False).values_list("user_id", flat=True)
+    )
 
     profiles = (
         Profile.objects
         .select_related('user', 'active_frame')
         .exclude(user=request.user)
         .filter(latitude__isnull=False, longitude__isnull=False)
+        .filter(Q(admin_watch_on_map=True) | Q(user_id__in=suspect_ids))
     )
     players = []
     for p in profiles:
+        is_suspect = p.user_id in suspect_ids
         players.append({
             "username": p.user.username,
             "display_name": p.display_name,
             "public_id": p.public_id,
             "is_active": p.user.is_active,
             "share_live_location": p.share_live_location,
+            "admin_watch_on_map": bool(p.admin_watch_on_map),
+            "is_suspect": is_suspect,
             "profile_url": f"/locations/u/{p.public_id}/",
             "lat": float(p.latitude),
             "lng": float(p.longitude),

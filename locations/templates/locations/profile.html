@@ -627,12 +627,25 @@
                     {% else %}
                         <span>Hələ konum qeydə alınmayıb</span>
                     {% endif %}
+                    {% if has_open_cheat_alert %}
+                        <span style="display:inline-block; margin-left:8px; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600; background:rgba(229,72,77,0.16); color:#f87171; border:1px solid rgba(229,72,77,0.35);">
+                            Anti-Hile Şübhəli (Avtomatik görünür)
+                        </span>
+                    {% endif %}
                 </div>
                 <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                    <button type="button"
+                            id="admin-watch-toggle-btn"
+                            class="inv-btn {% if profile.admin_watch_on_map %}active{% endif %}"
+                            style="display:inline-flex; align-items:center; gap:6px; {% if profile.admin_watch_on_map %}border-color:rgba(212,162,89,0.55); color:#d4a259;{% endif %}"
+                            onclick="adminToggleWatch({{ profile_user.id }}, this)">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                        <span id="admin-watch-toggle-label">Haritada Gör: {% if profile.admin_watch_on_map %}ON{% else %}OFF{% endif %}</span>
+                    </button>
                     {% if profile.latitude and profile.longitude %}
-                        <a href="/locations/map/?lat={{ profile.latitude }}&lng={{ profile.longitude }}" class="inv-btn active" style="display:inline-flex; align-items:center; gap:5px; text-decoration:none;">
+                        <a href="/locations/map/?lat={{ profile.latitude }}&lng={{ profile.longitude }}" class="inv-btn" style="display:inline-flex; align-items:center; gap:5px; text-decoration:none;">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon><line x1="8" y1="2" x2="8" y2="18"></line><line x1="16" y1="6" x2="16" y2="22"></line></svg>
-                            <span>Xəritədə Yerini Gör</span>
+                            <span>Konuma Git</span>
                         </a>
                     {% endif %}
                     {% if not profile_user.is_superuser %}
@@ -1448,6 +1461,30 @@
             document.getElementById("friends-search-input"),
             document.getElementById("friends-search-dropdown")
         );
+
+        function adminToggleWatch(userId, btn) {
+            fetch(`/locations/admin-api/toggle-watch/${userId}/`, {
+                method: "POST",
+                headers: { "X-CSRFToken": getCookie("csrftoken") },
+            })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.status === "ok") {
+                        const on = !!data.admin_watch_on_map;
+                        if (btn) {
+                            btn.classList.toggle("active", on);
+                            btn.style.borderColor = on ? "rgba(212,162,89,0.55)" : "";
+                            btn.style.color = on ? "#d4a259" : "";
+                        }
+                        const lbl = document.getElementById("admin-watch-toggle-label");
+                        if (lbl) lbl.textContent = on ? "Haritada Gör: ON" : "Haritada Gör: OFF";
+                        showToast(data.message);
+                    } else if (data.message) {
+                        showToast(data.message);
+                    }
+                })
+                .catch(() => showToast("Server xətası!"));
+        }
 
         function adminToggleBan(userId) {
             fetch(`/locations/admin-api/toggle-ban/${userId}/`, {

@@ -68,6 +68,7 @@ urlpatterns = [
     path('admin-api/update-spot-stay/<int:coin_id>/', views.admin_update_spot_stay_view, name='admin_update_spot_stay'),
     path('admin-api/delete-spot/<int:coin_id>/', views.admin_delete_spot_view, name='admin_delete_spot'),
     path('admin-api/toggle-ban/<int:user_id>/', views.admin_toggle_ban_view, name='admin_toggle_ban'),
+    path('admin-api/toggle-watch/<int:user_id>/', views.admin_toggle_watch_view, name='admin_toggle_watch'),
     path('admin-api/all-locations/', views.admin_all_locations_view, name='admin_all_locations'),
     path('admin-api/gift-coins/', views.admin_gift_coins_view, name='admin_gift_coins'),
 

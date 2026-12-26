@@ -171,6 +171,7 @@ class Profile(models.Model):
     longitude = models.FloatField(null=True, blank=True)
     last_location_at = models.DateTimeField(null=True, blank=True)
     share_live_location = models.BooleanField(default=False, verbose_name="Canlı Konumu Dostlarla Paylaş")
+    admin_watch_on_map = models.BooleanField(default=False, verbose_name="Admin Xəritədə İzləsin")
     language = models.CharField(max_length=5, choices=LANGUAGE_CHOICES, default='az', verbose_name="Dil")
     map_theme = models.CharField(max_length=12, choices=MAP_THEME_CHOICES, default='dark', verbose_name="Xəritə Teması")
     streak_days = models.PositiveIntegerField(default=0, verbose_name="Günlük Seri")

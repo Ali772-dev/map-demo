@@ -260,6 +260,22 @@ window.initMap = async function () {
     await google.maps.importLibrary("routes");
 
     let lastFocus = { lat: 40.4093, lng: 49.8671 };
+    let hasSavedStartPos = false;
+    try {
+        const rawSaved = localStorage.getItem("gq_last_user_pos");
+        if (rawSaved) {
+            const parsed = JSON.parse(rawSaved);
+            if (parsed && Number.isFinite(Number(parsed.lat)) && Number.isFinite(Number(parsed.lng))) {
+                lastFocus = { lat: Number(parsed.lat), lng: Number(parsed.lng) };
+                hasSavedStartPos = true;
+            }
+        }
+    } catch (_) {}
+    if (!hasSavedStartPos && typeof serverLastPos !== "undefined" && serverLastPos && Number.isFinite(Number(serverLastPos.lat)) && Number.isFinite(Number(serverLastPos.lng))) {
+        lastFocus = { lat: Number(serverLastPos.lat), lng: Number(serverLastPos.lng) };
+        hasSavedStartPos = true;
+    }
+
     const urlParams = new URLSearchParams(window.location.search);
     const latParam = parseFloat(urlParams.get("lat"));
     const lngParam = parseFloat(urlParams.get("lng"));
@@ -2046,7 +2062,12 @@ function handleGpsFix(rawLat, rawLng, rawAccuracy, speedMps, rawHeading, timesta
         }
     }
 
-    // 3. Canlı konumu backend-ə sinxronlaşdır (yalnız paylaşım AÇIQ olduqda, 15 sn-də bir)
+    // 3. Son bilinən konumu yerli yaddaşda saxla (növbəti açılışda xəritə birbaşa buradan başlasın)
+    try {
+        localStorage.setItem("gq_last_user_pos", JSON.stringify({ lat: pos.lat, lng: pos.lng, ts: Date.now() }));
+    } catch (_) {}
+
+    // 3b. Canlı konumu backend-ə sinxronlaşdır (yalnız paylaşım AÇIQ olduqda, 15 sn-də bir)
     if (isUserAuthenticated && typeof shareLiveLocation !== "undefined" && shareLiveLocation && Date.now() - lastLocationSyncTime > 15000) {
         lastLocationSyncTime = Date.now();
         syncLiveLocation(pos);

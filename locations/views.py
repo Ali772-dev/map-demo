@@ -769,6 +769,8 @@ def map_view(request):
     user_theme_code = "default"
     user_badge_text = ""
     user_share_live_location = False
+    user_last_lat = None
+    user_last_lng = None
 
     if request.user.is_authenticated:
         wallet, _ = CoinWallet.objects.get_or_create(user=request.user)
@@ -790,6 +792,9 @@ def map_view(request):
         if profile.active_title_key:
             user_badge_text = _format_title_key(profile.active_title_key)
         user_share_live_location = bool(profile.share_live_location)
+        if profile.latitude is not None and profile.longitude is not None:
+            user_last_lat = profile.latitude
+            user_last_lng = profile.longitude
 
     context = {
         'google_maps_api_key': settings.GOOGLE_MAPS_API_KEY,
@@ -802,6 +807,8 @@ def map_view(request):
         'user_theme_code': user_theme_code,
         'user_badge_text': user_badge_text,
         'user_share_live_location': user_share_live_location,
+        'user_last_lat': user_last_lat,
+        'user_last_lng': user_last_lng,
         'user_language': _get_user_lang(request),
         'user_map_theme': _get_user_map_theme(request),
     }

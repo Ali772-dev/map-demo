@@ -773,9 +773,10 @@
         let shareLiveLocation = {{ user_share_live_location|yesno:"true,false" }};
         let currentAppLang = "{{ user_language|default:'az'|escapejs }}";
         let currentMapTheme = "{{ user_map_theme|default:'dark'|escapejs }}";
+        const serverLastPos = {% if user_last_lat is not None and user_last_lng is not None %}{ lat: {{ user_last_lat|stringformat:"f" }}, lng: {{ user_last_lng|stringformat:"f" }} }{% else %}null{% endif %};
     </script>
     <script src="{% static 'locations/i18n.js' %}?v=8"></script>
-    <script src="{% static 'locations/map.js' %}?v=nav45"></script>
+    <script src="{% static 'locations/map.js' %}?v=nav46"></script>
     <script src="{% static 'locations/offline_xankendi.js' %}?v=nav22"></script>
     <script
         src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_api_key }}&libraries=places,geometry,routes,marker&callback=initMap"

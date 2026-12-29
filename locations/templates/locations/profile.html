@@ -490,6 +490,250 @@
         @media (max-width: 480px) {
             .stats-grid { grid-template-columns: 1fr; }
         }
+        /* ===== OBSIDIAN GOLD RING — ADIMLAR BÖLMƏSİ ===== */
+        .steps-obsidian-panel {
+            background: #111113;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 18px;
+            padding: 24px 20px 22px;
+        }
+        .steps-ring-hero {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 6px 0 20px;
+        }
+        .steps-ring-wrap {
+            position: relative;
+            width: 224px;
+            height: 224px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .steps-ring-svg {
+            width: 224px;
+            height: 224px;
+            transform: rotate(-90deg);
+            filter: drop-shadow(0 0 18px rgba(212, 162, 89, 0.28));
+        }
+        .steps-ring-track {
+            fill: none;
+            stroke: rgba(255, 255, 255, 0.08);
+            stroke-width: 14;
+        }
+        .steps-ring-arc {
+            fill: none;
+            stroke: url(#gqGoldRingGrad);
+            stroke-width: 14;
+            stroke-linecap: round;
+            transition: stroke-dashoffset 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .steps-ring-center {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            pointer-events: none;
+        }
+        .steps-ring-caption {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--gq-text-secondary);
+            margin-bottom: 4px;
+        }
+        .steps-ring-number {
+            font-size: 42px;
+            font-weight: 700;
+            letter-spacing: -0.03em;
+            font-variant-numeric: tabular-nums;
+            color: #f5f5f7;
+            line-height: 1.05;
+        }
+        .steps-goal-pill {
+            margin-top: 10px;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 11px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 600;
+            background: rgba(212, 162, 89, 0.14);
+            color: #e4ba78;
+            border: 1px solid rgba(212, 162, 89, 0.34);
+        }
+        .steps-goal-pill.pending {
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--gq-text-secondary);
+            border-color: rgba(255, 255, 255, 0.1);
+        }
+        .steps-week-row {
+            display: grid;
+            grid-template-columns: repeat(7, minmax(0, 1fr));
+            gap: 8px;
+            margin: 4px 0 20px;
+            padding: 12px 10px;
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.025);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+        }
+        .steps-day-col {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+        }
+        .steps-day-ring {
+            position: relative;
+            width: 34px;
+            height: 34px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .steps-day-ring svg.day-arc-svg {
+            width: 34px;
+            height: 34px;
+            transform: rotate(-90deg);
+        }
+        .steps-day-check {
+            position: absolute;
+            color: #d4a259;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .steps-day-label {
+            font-size: 11px;
+            color: var(--gq-text-muted);
+            font-weight: 500;
+        }
+        .steps-day-col.is-today .steps-day-label {
+            color: #e4ba78;
+            font-weight: 700;
+        }
+        .steps-metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+        .steps-metric-card {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 14px 16px;
+            border-radius: 14px;
+            background: #17171a;
+            border: 1px solid rgba(255, 255, 255, 0.07);
+        }
+        .steps-metric-ico {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            background: rgba(212, 162, 89, 0.12);
+            color: #d4a259;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .steps-metric-val {
+            font-size: 18px;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            color: #f4f4f6;
+            line-height: 1.15;
+        }
+        .steps-metric-lbl {
+            font-size: 12px;
+            color: var(--gq-text-muted);
+            margin-top: 2px;
+        }
+        .steps-tiers-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px;
+        }
+        @media (max-width: 640px) {
+            .steps-tiers-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        .steps-tier-card {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding: 14px;
+            border-radius: 14px;
+            background: #17171a;
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            transition: border-color 0.2s ease, transform 0.15s ease;
+        }
+        .steps-tier-card.ready {
+            border-color: rgba(212, 162, 89, 0.55);
+            background: linear-gradient(180deg, rgba(212, 162, 89, 0.09) 0%, #17171a 100%);
+        }
+        .steps-tier-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .steps-tier-badge {
+            font-size: 11px;
+            font-weight: 600;
+            color: #d4a259;
+            background: rgba(212, 162, 89, 0.12);
+            padding: 2px 8px;
+            border-radius: 999px;
+        }
+        .steps-tier-title {
+            font-size: 15px;
+            font-weight: 700;
+            color: #f4f4f6;
+            font-variant-numeric: tabular-nums;
+        }
+        .steps-tier-bar {
+            height: 4px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.08);
+            overflow: hidden;
+        }
+        .steps-tier-fill {
+            height: 100%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #b8843b, #e7c27d);
+            transition: width 0.45s ease;
+        }
+        .steps-tier-btn {
+            margin-top: 2px;
+            width: 100%;
+            padding: 7px 10px;
+            border-radius: 9px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: rgba(255, 255, 255, 0.04);
+            color: var(--gq-text-secondary);
+            font-size: 12px;
+            font-weight: 600;
+            cursor: default;
+        }
+        .steps-tier-btn.claimable {
+            background: #d4a259;
+            color: #111113;
+            border-color: transparent;
+            cursor: pointer;
+        }
+        .steps-tier-btn.claimed {
+            background: rgba(16, 185, 129, 0.12);
+            color: #34d399;
+            border-color: rgba(16, 185, 129, 0.3);
+        }
     </style>
 </head>
 <body class="gq-page gq-profile-body" id="top" data-theme="{{ user_theme_code|default:'default' }}">
@@ -713,6 +957,10 @@
         {% if is_owner %}
         <!-- Profil Sekmələri -->
         <nav class="profile-tabs" aria-label="Profil bölmələri">
+            <button type="button" class="profile-tab-btn" data-profile-tab="steps" onclick="switchProfileTab('steps')">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4v6l4 2"></path><path d="M7.5 14.5 5 21"></path><path d="M16.5 14.5 19 21"></path><circle cx="12" cy="12" r="9"></circle></svg>
+                <span data-steps-i18n="tab_steps">Addımlar</span>
+            </button>
             <button type="button" class="profile-tab-btn active" data-profile-tab="friends" onclick="switchProfileTab('friends')">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
                 <span>Dostlar ({{ friends_profiles|length }})</span>
@@ -746,6 +994,63 @@
         </nav>
 
         <!-- Sekmə 1: Dostlar & Dostluq İstəkləri -->
+        <!-- 0. ADDIMLAR SEKMƏSİ (Obsidian Gold Ring) -->
+        <div class="profile-tab-pane" data-profile-pane="steps">
+            <section class="steps-obsidian-panel">
+                <div class="steps-ring-hero">
+                    <div class="steps-ring-wrap">
+                        <svg class="steps-ring-svg" viewBox="0 0 220 220" aria-hidden="true">
+                            <defs>
+                                <linearGradient id="gqGoldRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" stop-color="#f3d499" />
+                                    <stop offset="55%" stop-color="#d4a259" />
+                                    <stop offset="100%" stop-color="#a8762e" />
+                                </linearGradient>
+                            </defs>
+                            <circle class="steps-ring-track" cx="110" cy="110" r="92"></circle>
+                            <circle id="steps-ring-arc" class="steps-ring-arc" cx="110" cy="110" r="92"
+                                    stroke-dasharray="578.05" stroke-dashoffset="578.05"></circle>
+                        </svg>
+                        <div class="steps-ring-center">
+                            <div id="steps-ring-caption" class="steps-ring-caption">Bugünkü addımlar</div>
+                            <div id="steps-ring-number" class="steps-ring-number">0</div>
+                            <div id="steps-goal-pill" class="steps-goal-pill pending">
+                                <span id="steps-goal-pill-text">Hədəf: 2.000</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 7 Günlük Həftəlik Sıra -->
+                <div id="steps-week-row" class="steps-week-row"></div>
+
+                <!-- Məsafə & Kalori Kartları -->
+                <div class="steps-metrics-grid">
+                    <div class="steps-metric-card">
+                        <div class="steps-metric-ico">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="3"></circle><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"></path><circle cx="18" cy="5" r="3"></circle></svg>
+                        </div>
+                        <div>
+                            <div id="steps-km-val" class="steps-metric-val">0.0 km</div>
+                            <div id="steps-km-lbl" class="steps-metric-lbl">Məsafə</div>
+                        </div>
+                    </div>
+                    <div class="steps-metric-card">
+                        <div class="steps-metric-ico">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"></path></svg>
+                        </div>
+                        <div>
+                            <div id="steps-kcal-val" class="steps-metric-val">0 kcal</div>
+                            <div id="steps-kcal-lbl" class="steps-metric-lbl">Kalori</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Günlük Addım Coin Mükafatları -->
+                <div id="steps-tiers-grid" class="steps-tiers-grid"></div>
+            </section>
+        </div>
+
         <div class="profile-tab-pane active" data-profile-pane="friends">
         <section class="panel" style="margin-bottom:14px;">
             <div class="panel-header">
@@ -1622,6 +1927,209 @@
             if (navigator.clipboard) navigator.clipboard.writeText(text);
             showToast("6 kurtarma kodu kopyalandı.");
         }
+
+        // ===== OBSIDIAN GOLD RING — ADDIMLAR MƏNTİQİ =====
+        const STEPS_I18N = {
+            az: {
+                tab: "Addımlar",
+                caption: "Bugünkü addımlar",
+                reached: "Hədəfə çatıldı",
+                left: (n) => `${n} addım qaldı`,
+                distance: "Məsafə",
+                calories: "Kalori",
+                stepsWord: "addım",
+                claim: "Mükafatı al",
+                claimed: "Alındı",
+                locked: "Davam edir",
+            },
+            tr: {
+                tab: "Adımlar",
+                caption: "Bugünkü adımlar",
+                reached: "Hedefe ulaşıldı",
+                left: (n) => `${n} adım kaldı`,
+                distance: "Mesafe",
+                calories: "Kalori",
+                stepsWord: "adım",
+                claim: "Ödülü al",
+                claimed: "Alındı",
+                locked: "Devam ediyor",
+            },
+            en: {
+                tab: "Steps",
+                caption: "Today's steps",
+                reached: "Goal reached",
+                left: (n) => `${n} steps left`,
+                distance: "Distance",
+                calories: "Calories",
+                stepsWord: "steps",
+                claim: "Claim reward",
+                claimed: "Claimed",
+                locked: "In progress",
+            },
+        };
+
+        function formatStepsNumber(num, lang) {
+            const n = Math.max(0, parseInt(num || 0, 10));
+            return n.toLocaleString(lang === "en" ? "en-US" : "de-DE");
+        }
+
+        function renderStepsDashboard(data) {
+            if (!data) return;
+            const lang = (localStorage.getItem("gq_lang") || "{{ user_language|default:'az'|escapejs }}" || "az");
+            const t = STEPS_I18N[lang] || STEPS_I18N.az;
+
+            const tabLbl = document.querySelector('[data-steps-i18n="tab_steps"]');
+            if (tabLbl) tabLbl.textContent = t.tab;
+            const capEl = document.getElementById("steps-ring-caption");
+            if (capEl) capEl.textContent = t.caption;
+            const numEl = document.getElementById("steps-ring-number");
+            if (numEl) numEl.textContent = formatStepsNumber(data.steps, lang);
+
+            const arc = document.getElementById("steps-ring-arc");
+            const circ = 2 * Math.PI * 92;
+            if (arc) {
+                const pct = Math.min(100, Math.max(0, Number(data.goal_pct || 0)));
+                arc.style.strokeDasharray = String(circ.toFixed(2));
+                arc.style.strokeDashoffset = String((circ * (1 - pct / 100)).toFixed(2));
+            }
+
+            const pill = document.getElementById("steps-goal-pill");
+            const pillTxt = document.getElementById("steps-goal-pill-text");
+            if (pill && pillTxt) {
+                if (data.goal_reached) {
+                    pill.classList.remove("pending");
+                    pillTxt.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px; margin-right:3px;"><polyline points="20 6 9 17 4 12"></polyline></svg>${esc(t.reached)}`;
+                } else {
+                    pill.classList.add("pending");
+                    const rem = Math.max(0, (data.goal || 2000) - (data.steps || 0));
+                    pillTxt.textContent = t.left(formatStepsNumber(rem, lang));
+                }
+            }
+
+            const kmEl = document.getElementById("steps-km-val");
+            const kmLbl = document.getElementById("steps-km-lbl");
+            if (kmEl) kmEl.textContent = `${Number(data.km || 0).toFixed(1)} km`;
+            if (kmLbl) kmLbl.textContent = t.distance;
+
+            const kcalEl = document.getElementById("steps-kcal-val");
+            const kcalLbl = document.getElementById("steps-kcal-lbl");
+            if (kcalEl) kcalEl.textContent = `${Math.round(Number(data.kcal || 0))} kcal`;
+            if (kcalLbl) kcalLbl.textContent = t.calories;
+
+            const weekRow = document.getElementById("steps-week-row");
+            if (weekRow && Array.isArray(data.week)) {
+                const miniCirc = 2 * Math.PI * 13;
+                weekRow.innerHTML = data.week.map(d => {
+                    const offset = (miniCirc * (1 - Math.min(100, d.pct || 0) / 100)).toFixed(2);
+                    const checkSvg = d.reached
+                        ? `<span class="steps-day-check"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></span>`
+                        : "";
+                    return `
+                        <div class="steps-day-col ${d.is_today ? "is-today" : ""}" title="${formatStepsNumber(d.steps, lang)} ${esc(t.stepsWord)}">
+                            <div class="steps-day-ring">
+                                <svg class="day-arc-svg" viewBox="0 0 34 34" aria-hidden="true">
+                                    <circle cx="17" cy="17" r="13" fill="none" stroke="rgba(255,255,255,0.09)" stroke-width="2.6"></circle>
+                                    <circle cx="17" cy="17" r="13" fill="none" stroke="#d4a259" stroke-width="2.6" stroke-linecap="round"
+                                            stroke-dasharray="${miniCirc.toFixed(2)}" stroke-dashoffset="${offset}"></circle>
+                                </svg>
+                                ${checkSvg}
+                            </div>
+                            <span class="steps-day-label">${esc(d.label)}</span>
+                        </div>
+                    `;
+                }).join("");
+            }
+
+            const tiersGrid = document.getElementById("steps-tiers-grid");
+            if (tiersGrid && Array.isArray(data.tiers)) {
+                tiersGrid.innerHTML = data.tiers.map(tier => {
+                    const btnClass = tier.claimed ? "claimed" : (tier.can_claim ? "claimable" : "");
+                    const btnText = tier.claimed ? t.claimed : (tier.can_claim ? t.claim : `${tier.pct}%`);
+                    const onClickAttr = tier.can_claim ? `onclick="claimStepReward('${tier.key}')"` : "disabled";
+                    return `
+                        <div class="steps-tier-card ${tier.can_claim ? "ready" : ""}">
+                            <div class="steps-tier-top">
+                                <span class="steps-tier-title">${formatStepsNumber(tier.target, lang)} ${esc(t.stepsWord)}</span>
+                                <span class="steps-tier-badge">+${tier.reward} Coin</span>
+                            </div>
+                            <div class="steps-tier-bar">
+                                <div class="steps-tier-fill" style="width:${tier.pct}%;"></div>
+                            </div>
+                            <button type="button" class="steps-tier-btn ${btnClass}" ${onClickAttr}>${esc(btnText)}</button>
+                        </div>
+                    `;
+                }).join("");
+            }
+        }
+
+        function loadStepsDashboard() {
+            if (!document.getElementById("steps-ring-number")) return;
+            // Android donanım addım sayğacı varsa əvvəlcə onu sinxronlaşdır
+            let androidSteps = 0;
+            try {
+                if (window.GeoQuestAndroid && typeof window.GeoQuestAndroid.getDailySteps === "function") {
+                    androidSteps = parseInt(window.GeoQuestAndroid.getDailySteps(), 10) || 0;
+                }
+            } catch (_) {}
+
+            if (androidSteps > 0) {
+                fetch("/locations/steps/sync/", {
+                    method: "POST",
+                    headers: {
+                        "X-CSRFToken": getCookie("csrftoken"),
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({ steps: androidSteps }),
+                })
+                    .then(r => r.json())
+                    .then(data => { if (data.status === "ok") renderStepsDashboard(data); })
+                    .catch(() => {});
+            } else {
+                fetch("/locations/steps/status/")
+                    .then(r => r.json())
+                    .then(data => { if (data.status === "ok") renderStepsDashboard(data); })
+                    .catch(() => {});
+            }
+        }
+
+        window.onAndroidStepsUpdated = function (liveSteps) {
+            const n = parseInt(liveSteps, 10) || 0;
+            const numEl = document.getElementById("steps-ring-number");
+            if (numEl && n > 0) {
+                const lang = (localStorage.getItem("gq_lang") || "az");
+                numEl.textContent = formatStepsNumber(n, lang);
+            }
+            if (document.querySelector('.profile-tab-pane[data-profile-pane="steps"].active')) {
+                loadStepsDashboard();
+            }
+        };
+
+        function claimStepReward(tierKey) {
+            fetch("/locations/steps/claim/", {
+                method: "POST",
+                headers: {
+                    "X-CSRFToken": getCookie("csrftoken"),
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({ tier: tierKey }),
+            })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.message) showToast(data.message);
+                    if (data.status === "ok") {
+                        renderStepsDashboard(data);
+                        const balEl = document.querySelector(".stat-val.accent");
+                        if (balEl && data.new_balance !== undefined) {
+                            balEl.innerHTML = `${data.new_balance}<span class="unit">Coin</span>`;
+                        }
+                    }
+                })
+                .catch(() => showToast("Server xətası!"));
+        }
+
+        document.addEventListener("DOMContentLoaded", () => {
+            loadStepsDashboard();
+        });
     </script>
 </body>
 </html>

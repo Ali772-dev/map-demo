@@ -671,6 +671,26 @@ class CheatAlert(models.Model):
         return f"[{self.get_reason_display()}] {self.user.username}"
 
 
+class DailyStepRecord(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='daily_steps', verbose_name="İstifadəçi")
+    step_date = models.DateField(verbose_name="Tarix")
+    steps = models.PositiveIntegerField(default=0, verbose_name="Addım Sayı")
+    claimed_2k = models.BooleanField(default=False, verbose_name="2.000 Addım Mükafatı")
+    claimed_5k = models.BooleanField(default=False, verbose_name="5.000 Addım Mükafatı")
+    claimed_10k = models.BooleanField(default=False, verbose_name="10.000 Addım Mükafatı")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ('user', 'step_date')
+        ordering = ['-step_date']
+        verbose_name = "Günlük Addım Qeydi"
+        verbose_name_plural = "Günlük Addım Qeydləri"
+
+    def __str__(self):
+        return f"{self.user.username} - {self.step_date}: {self.steps} addım"
+
+
+
 
 
 

@@ -48,6 +48,7 @@ from .models import (
     DailyMysteryBox,
     MysteryBoxSpawnPoint,
     CheatAlert,
+    DailyStepRecord,
 )
 
 COORD_TOLERANCE = 1e-5
@@ -3655,12 +3656,12 @@ def service_worker_view(request):
 # -----------------------------
 # Android Tətbiq Versiya Yoxlaması (Avtomatik Yeniləmə Bildirişi)
 # -----------------------------
-LATEST_APK_VERSION_CODE = 22
-LATEST_APK_VERSION_NAME = "1.9.3"
+LATEST_APK_VERSION_CODE = 23
+LATEST_APK_VERSION_NAME = "1.9.4"
 LATEST_APK_CHANGELOG = (
-    "• Restoran və kafe məkanlarında minimum qalma müddəti (varsayılan 5 dəqiqə) əlavə edildi\n"
-    "• Admin hər məkan üçün qalma müddətini (dəqiqə) xəritədən təyin edə bilir\n"
-    "• Arxa plan kəşfi də restoran qalma müddətini dəqiq izləyir"
+    "• Telefonun addım sensoru ilə canlı addım sayma əlavə edildi\n"
+    "• Arxa plan bildirişi sadə tək sətirli addım sayğacına çevrildi\n"
+    "• Profildə Obsidian Gold Addımlar bölməsi və günlük addım coin mükafatları (+10 / +25 / +50 Coin)"
 )
 
 
@@ -5143,4 +5144,183 @@ def open_mystery_box_view(request):
         "new_balance": wallet.coins,
         "total_earned": wallet.total_earned,
         "message": ok_map.get(lang, ok_map["az"]),
+    })
+
+
+# -----------------------------
+# Gündəlik Addım Sayğacı & Coin Mükafatları
+# -----------------------------
+STEP_DAILY_GOAL = 2000
+STEP_TIERS = {
+    "2k": {"target": 2000, "reward": 10, "field": "claimed_2k"},
+    "5k": {"target": 5000, "reward": 25, "field": "claimed_5k"},
+    "10k": {"target": 10000, "reward": 50, "field": "claimed_10k"},
+}
+
+
+def _get_user_local_date(user):
+    now_utc = timezone.now()
+    prof = Profile.objects.filter(user=user).only("latitude", "longitude").first()
+    if prof and prof.latitude is not None and prof.longitude is not None:
+        tz = _get_spot_timezone(prof.latitude, prof.longitude)
+    else:
+        from datetime import timezone as dt_timezone
+        tz = dt_timezone(timedelta(hours=4))
+    return now_utc.astimezone(tz).date()
+
+
+def _build_steps_payload(user, lang="az"):
+    today = _get_user_local_date(user)
+    record, _ = DailyStepRecord.objects.get_or_create(user=user, step_date=today)
+
+    # Web istifadəçiləri üçün GPS yürüş məsafəsindən təxmini addım fallback-ı
+    walk = DailyWalkProgress.objects.filter(user=user, walk_date=today).first()
+    gps_steps = int(round((walk.meters_walked or 0) / 0.72)) if walk else 0
+    if gps_steps > record.steps and gps_steps <= 60000:
+        record.steps = gps_steps
+        record.save(update_fields=["steps"])
+
+    steps = int(record.steps or 0)
+    km = round(steps * 0.00072, 2)
+    kcal = int(round(steps * 0.04))
+
+    # Həftənin 7 günü (Bazar ertəsi .. Bazar)
+    monday = today - timedelta(days=today.weekday())
+    week_dates = [monday + timedelta(days=i) for i in range(7)]
+    records_map = {
+        r.step_date: int(r.steps or 0)
+        for r in DailyStepRecord.objects.filter(user=user, step_date__in=week_dates)
+    }
+    day_labels_map = {
+        "az": ["B.e", "Ç.a", "Ç.", "C.a", "C.", "Ş.", "B."],
+        "tr": ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"],
+        "en": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    }
+    labels = day_labels_map.get(lang, day_labels_map["az"])
+    week = []
+    for idx, d in enumerate(week_dates):
+        d_steps = records_map.get(d, 0)
+        pct = min(100, int(round((d_steps / float(STEP_DAILY_GOAL)) * 100)))
+        week.append({
+            "date": d.isoformat(),
+            "label": labels[idx],
+            "steps": d_steps,
+            "pct": pct,
+            "reached": d_steps >= STEP_DAILY_GOAL,
+            "is_today": d == today,
+        })
+
+    tiers = []
+    for key, cfg in STEP_TIERS.items():
+        claimed = bool(getattr(record, cfg["field"], False))
+        tiers.append({
+            "key": key,
+            "target": cfg["target"],
+            "reward": cfg["reward"],
+            "claimed": claimed,
+            "can_claim": (steps >= cfg["target"]) and (not claimed),
+            "pct": min(100, int(round((steps / float(cfg["target"])) * 100))),
+        })
+
+    return {
+        "date": today.isoformat(),
+        "steps": steps,
+        "goal": STEP_DAILY_GOAL,
+        "goal_reached": steps >= STEP_DAILY_GOAL,
+        "goal_pct": min(100, int(round((steps / float(STEP_DAILY_GOAL)) * 100))),
+        "km": km,
+        "kcal": kcal,
+        "week": week,
+        "tiers": tiers,
+    }
+
+
+@login_required
+def steps_status_view(request):
+    lang = _get_user_lang(request)
+    return JsonResponse({"status": "ok", **_build_steps_payload(request.user, lang)})
+
+
+@login_required
+def steps_sync_view(request):
+    if request.method != "POST":
+        return JsonResponse({"status": "error", "message": "POST tələb olunur."}, status=405)
+    lang = _get_user_lang(request)
+    try:
+        payload = json.loads(request.body.decode("utf-8") or "{}")
+        incoming_steps = int(payload.get("steps", 0))
+    except (ValueError, TypeError, json.JSONDecodeError):
+        return JsonResponse({"status": "error", "message": "Invalid payload"}, status=400)
+
+    if incoming_steps < 0 or incoming_steps > 80000:
+        return JsonResponse({"status": "error", "message": "Out of range"}, status=400)
+
+    today = _get_user_local_date(request.user)
+    with transaction.atomic():
+        record, _ = DailyStepRecord.objects.select_for_update().get_or_create(
+            user=request.user,
+            step_date=today,
+        )
+        if incoming_steps > record.steps:
+            record.steps = incoming_steps
+            record.save(update_fields=["steps"])
+
+    return JsonResponse({"status": "ok", **_build_steps_payload(request.user, lang)})
+
+
+@login_required
+def steps_claim_view(request):
+    if request.method != "POST":
+        return JsonResponse({"status": "error", "message": "POST tələb olunur."}, status=405)
+    lang = _get_user_lang(request)
+    try:
+        payload = json.loads(request.body.decode("utf-8") or "{}")
+        tier_key = str(payload.get("tier", "")).strip()
+    except (ValueError, TypeError, json.JSONDecodeError):
+        return JsonResponse({"status": "error", "message": "Invalid payload"}, status=400)
+
+    cfg = STEP_TIERS.get(tier_key)
+    if not cfg:
+        return JsonResponse({"status": "error", "message": "Invalid tier"}, status=400)
+
+    today = _get_user_local_date(request.user)
+    with transaction.atomic():
+        record, _ = DailyStepRecord.objects.select_for_update().get_or_create(
+            user=request.user,
+            step_date=today,
+        )
+        if getattr(record, cfg["field"], False):
+            already_map = {
+                "az": "Bu addım mükafatını bu gün artıq almısınız.",
+                "tr": "Bu adım ödülünü bugün zaten aldınız.",
+                "en": "You already claimed this step reward today.",
+            }
+            return JsonResponse({"status": "error", "message": already_map.get(lang, already_map["az"])}, status=400)
+
+        if int(record.steps or 0) < cfg["target"]:
+            need = cfg["target"] - int(record.steps or 0)
+            not_enough_map = {
+                "az": f"Bu mükafat üçün daha {need} addım lazımdır.",
+                "tr": f"Bu ödül için {need} adım daha gerekiyor.",
+                "en": f"{need} more steps needed for this reward.",
+            }
+            return JsonResponse({"status": "error", "message": not_enough_map.get(lang, not_enough_map["az"])}, status=400)
+
+        setattr(record, cfg["field"], True)
+        record.save(update_fields=[cfg["field"]])
+        wallet, _ = CoinWallet.objects.select_for_update().get_or_create(user=request.user)
+        wallet.add_coins(cfg["reward"])
+
+    ok_map = {
+        "az": f"{cfg['target']} addım hədəfi tamamlandı! +{cfg['reward']} Coin qazandınız.",
+        "tr": f"{cfg['target']} adım hedefi tamamlandı! +{cfg['reward']} Coin kazandınız.",
+        "en": f"{cfg['target']} steps milestone reached! +{cfg['reward']} Coins earned.",
+    }
+    return JsonResponse({
+        "status": "ok",
+        "reward": cfg["reward"],
+        "new_balance": wallet.coins,
+        "total_earned": wallet.total_earned,
+        "message": ok_map.get(lang, ok_map["az"]),
+        **_build_steps_payload(request.user, lang),
     })

@@ -63,6 +63,16 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
+
+        fun deliverDailySteps(steps: Int) {
+            val activity = activeInstance?.get() ?: return
+            activity.runOnUiThread {
+                activity.webView.evaluateJavascript(
+                    "window.onAndroidStepsUpdated && window.onAndroidStepsUpdated($steps);",
+                    null
+                )
+            }
+        }
     }
 
     private lateinit var webView: WebView
@@ -239,6 +249,11 @@ class MainActivity : AppCompatActivity() {
         fun getAppVersionName(): String = BuildConfig.VERSION_NAME
 
         @JavascriptInterface
+        fun getDailySteps(): Int {
+            return BackgroundExplorerService.getTodaySteps(this@MainActivity)
+        }
+
+        @JavascriptInterface
         fun openExternalDownload(url: String) {
             startNativeApkDownload(url)
         }
@@ -292,10 +307,11 @@ class MainActivity : AppCompatActivity() {
     ) { permissions ->
         val granted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        val activityGranted = permissions[Manifest.permission.ACTIVITY_RECOGNITION] == true
         pendingGeoCallback?.invoke(pendingGeoOrigin, granted, false)
         pendingGeoOrigin = null
         pendingGeoCallback = null
-        if (granted) {
+        if (granted || activityGranted) {
             startBackgroundExplorerIfPermitted()
         }
     }
@@ -529,6 +545,11 @@ class MainActivity : AppCompatActivity() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             toRequest.add(Manifest.permission.ACCESS_FINE_LOCATION)
             toRequest.add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) {
+                toRequest.add(Manifest.permission.ACTIVITY_RECOGNITION)
+            }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {

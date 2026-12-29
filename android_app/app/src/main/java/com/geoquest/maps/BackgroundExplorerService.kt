@@ -11,6 +11,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.Typeface
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -31,6 +35,7 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -38,7 +43,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
-class BackgroundExplorerService : Service(), LocationListener {
+class BackgroundExplorerService : Service(), LocationListener, SensorEventListener {
 
     companion object {
         const val PREFS_NAME = "geoquest_bg_explorer"
@@ -54,6 +59,9 @@ class BackgroundExplorerService : Service(), LocationListener {
         const val KEY_STAY_STARTS = "spot_stay_starts_json"
         const val KEY_ENABLED = "bg_explorer_enabled_v3"
         const val KEY_APP_LANG = "app_lang"
+        const val KEY_STEP_DATE = "step_date"
+        const val KEY_STEP_BASELINE = "step_baseline"
+        const val KEY_DAILY_STEPS = "daily_steps"
 
         const val CHANNEL_BG = "geoquest_bg_explorer_v4"
         const val CHANNEL_REWARD = "geoquest_coin_rewards"
@@ -69,9 +77,21 @@ class BackgroundExplorerService : Service(), LocationListener {
 
         @Volatile
         var isRunning: Boolean = false
+
+        fun getTodaySteps(context: Context): Int {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+            val savedDate = prefs.getString(KEY_STEP_DATE, "") ?: ""
+            return if (savedDate == today) prefs.getInt(KEY_DAILY_STEPS, 0) else 0
+        }
     }
 
     private var locationManager: LocationManager? = null
+    private var sensorManager: SensorManager? = null
+    private var stepListening = false
+    private var lastNotifUpdateMs: Long = 0L
+    private var lastStepSyncMs: Long = 0L
+    private var lastSyncedSteps: Int = -1
     private var wakeLock: PowerManager.WakeLock? = null
     private var gpsListening = false
     private val ioExecutor = Executors.newSingleThreadExecutor()
@@ -114,18 +134,13 @@ class BackgroundExplorerService : Service(), LocationListener {
             isRunning = true
             acquireWakeLock()
             startLowPowerLocationUpdates()
+            startStepSensorUpdates()
             startPushPollingLoop()
-            if (!wasRunning) {
-                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    android.widget.Toast.makeText(
-                        applicationContext,
-                        "🛰️ GeoQuest arxa plan kəşfi aktivdir!",
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
             // Əgər əvvəlcədən yığılıb qalmış offline ziyarət varsa, internet varsa dərhal göndər
-            ioExecutor.execute { flushPendingVisitsDirect() }
+            ioExecutor.execute {
+                flushPendingVisitsDirect()
+                syncStepsToServerDirect(getTodaySteps(this))
+            }
         } catch (e: Exception) {
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 android.widget.Toast.makeText(
@@ -195,39 +210,26 @@ class BackgroundExplorerService : Service(), LocationListener {
             this, 11, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val lang = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_APP_LANG, "az") ?: "az"
-        val (notifTitle, rawText, boldPhrase, stopLabel) = when (lang) {
-            "tr" -> arrayOf(
-                "GeoQuest arka planda çalışıyor",
-                "Büyük Kardeş seni izliyor — mekana ulaştığında coinini otomatik verecek",
-                "Büyük Kardeş",
-                "Devre dışı bırak"
-            )
-            "en" -> arrayOf(
-                "GeoQuest is running in background",
-                "Big Brother is watching — coins will be awarded automatically on arrival",
-                "Big Brother",
-                "Disable"
-            )
-            else -> arrayOf(
-                "GeoQuest arxa planda işləyir",
-                "Böyük Qardaş səni izləyir — məkana çatanda coinini özü verəcək",
-                "Böyük Qardaş",
-                "Devrə xarici burax"
-            )
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val lang = prefs.getString(KEY_APP_LANG, "az") ?: "az"
+        val steps = getTodaySteps(this)
+        val formattedSteps = NumberFormat.getIntegerInstance(
+            if (lang == "en") Locale.US else Locale.GERMANY
+        ).format(steps)
+        val km = String.format(Locale.US, "%.1f", steps * 0.00072)
+        val kcal = (steps * 0.04).toInt()
+
+        val (notifTitle, stopLabel) = when (lang) {
+            "tr" -> Pair("$formattedSteps adım", "Durdur")
+            "en" -> Pair("$formattedSteps steps", "Stop")
+            else -> Pair("$formattedSteps addım", "Dayandır")
         }
-        val statusText = SpannableString(rawText).apply {
-            val start = rawText.indexOf(boldPhrase)
-            if (start >= 0) {
-                setSpan(StyleSpan(Typeface.BOLD), start, start + boldPhrase.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-        }
+        val subLine = "$km km · $kcal kcal"
 
         return NotificationCompat.Builder(this, CHANNEL_BG)
             .setSmallIcon(R.drawable.ic_nav_straight)
             .setContentTitle(notifTitle)
-            .setContentText(statusText)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(statusText))
+            .setContentText(subLine)
             .setContentIntent(openPending)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -237,6 +239,106 @@ class BackgroundExplorerService : Service(), LocationListener {
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(0, stopLabel, stopPending)
             .build()
+    }
+
+    private fun startStepSensorUpdates() {
+        if (stepListening) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val granted = ContextCompat.checkSelfPermission(
+                this, Manifest.permission.ACTIVITY_RECOGNITION
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return
+        }
+        try {
+            val sm = getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return
+            sensorManager = sm
+            val counter = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
+            val detector = if (counter == null) sm.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) else null
+            val target = counter ?: detector ?: return
+            stepListening = sm.registerListener(this, target, SensorManager.SENSOR_DELAY_NORMAL)
+        } catch (_: Exception) {}
+    }
+
+    override fun onSensorChanged(event: SensorEvent?) {
+        if (event == null || event.values.isEmpty()) return
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val savedDate = prefs.getString(KEY_STEP_DATE, "") ?: ""
+        var dailySteps = if (savedDate == today) prefs.getInt(KEY_DAILY_STEPS, 0) else 0
+        var baseline = if (savedDate == today) prefs.getFloat(KEY_STEP_BASELINE, -1f) else -1f
+
+        when (event.sensor.type) {
+            Sensor.TYPE_STEP_COUNTER -> {
+                val rawTotal = event.values[0]
+                if (baseline < 0f || savedDate != today) {
+                    // Yeni gün və ya ilk qeyd: baza dəyərini hazırkı sensora bağla
+                    baseline = rawTotal - dailySteps.toFloat()
+                    if (baseline < 0f) baseline = rawTotal
+                } else if (rawTotal < baseline) {
+                    // Telefon yenidən başladılıbsa (sensor 0-dan başlayıbsa) bugünkü addımları qoru
+                    baseline = rawTotal - dailySteps.toFloat()
+                }
+                val computed = (rawTotal - baseline).toInt().coerceAtLeast(dailySteps)
+                dailySteps = computed
+                prefs.edit()
+                    .putString(KEY_STEP_DATE, today)
+                    .putFloat(KEY_STEP_BASELINE, baseline)
+                    .putInt(KEY_DAILY_STEPS, dailySteps)
+                    .apply()
+            }
+            Sensor.TYPE_STEP_DETECTOR -> {
+                dailySteps += event.values.size
+                prefs.edit()
+                    .putString(KEY_STEP_DATE, today)
+                    .putInt(KEY_DAILY_STEPS, dailySteps)
+                    .apply()
+            }
+            else -> return
+        }
+
+        val now = System.currentTimeMillis()
+        if (now - lastNotifUpdateMs >= 2500L) {
+            lastNotifUpdateMs = now
+            try {
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                nm.notify(NOTIF_ID_BG, buildSilentOngoingNotification())
+            } catch (_: Exception) {}
+            MainActivity.deliverDailySteps(dailySteps)
+        }
+
+        if ((now - lastStepSyncMs >= 120_000L || dailySteps - lastSyncedSteps >= 100) && dailySteps > 0) {
+            lastStepSyncMs = now
+            lastSyncedSteps = dailySteps
+            ioExecutor.execute { syncStepsToServerDirect(dailySteps) }
+        }
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+
+    private fun syncStepsToServerDirect(steps: Int) {
+        if (steps <= 0) return
+        try {
+            val baseUrl = BuildConfig.SERVER_URL.trimEnd('/')
+            val cookieStr = CookieManager.getInstance().getCookie(baseUrl) ?: return
+            if (!cookieStr.contains("sessionid=")) return
+            val csrf = Regex("csrftoken=([^;]+)").find(cookieStr)?.groupValues?.get(1) ?: ""
+            val url = URL("$baseUrl/locations/steps/sync/")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 8000
+                readTimeout = 8000
+                doOutput = true
+                setRequestProperty("Cookie", cookieStr)
+                setRequestProperty("X-CSRFToken", csrf)
+                setRequestProperty("Referer", "$baseUrl/locations/profile/")
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                writer.write(JSONObject().put("steps", steps).toString())
+            }
+            conn.responseCode
+            conn.disconnect()
+        } catch (_: Exception) {}
     }
 
     private fun acquireWakeLock() {
@@ -746,6 +848,12 @@ class BackgroundExplorerService : Service(), LocationListener {
         try {
             pushScheduler?.shutdownNow()
             pushScheduler = null
+        } catch (_: Exception) {}
+        try {
+            if (stepListening) {
+                sensorManager?.unregisterListener(this)
+                stepListening = false
+            }
         } catch (_: Exception) {}
         try {
             if (gpsListening) {

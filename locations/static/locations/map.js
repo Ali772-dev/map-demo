@@ -2012,9 +2012,40 @@ function getRouteRoadInfo(pos, maxSnapMeters = 25) {
 
     return {
         snappedPos: bestDist <= maxSnapMeters ? bestPt : pos,
+        projPos: bestPt,
+        segIdx: bestSegIdx,
         distMeters: bestDist,
         roadBearing,
     };
+}
+
+let lastGpsAnimTickMs = 0;
+
+function trimPassedRoutePolyline(pos) {
+    if (!routePolyline || !activeRouteDestination || !google.maps.geometry || !google.maps.geometry.spherical) return;
+    const path = routePolyline.getPath();
+    if (!path || path.getLength() < 2) return;
+
+    // Yalnız 45m daxilində marşrut üzərindəyiksə arxada qalan mavi xətti kəs
+    const info = getRouteRoadInfo(pos, 45);
+    if (!info || info.distMeters > 45 || !info.projPos) return;
+
+    const segIdx = info.segIdx;
+    const newStart = new google.maps.LatLng(info.projPos.lat, info.projPos.lng);
+
+    if (segIdx > 0) {
+        const remaining = [newStart];
+        const total = path.getLength();
+        for (let i = segIdx + 1; i < total; i++) {
+            remaining.push(path.getAt(i));
+        }
+        if (remaining.length >= 2) {
+            routePolyline.setPath(remaining);
+        }
+    } else {
+        // Eyni seqment üzərində irəliləyərkən ilk nöqtəni maşının dəqiq mövqeyinə çək
+        path.setAt(0, newStart);
+    }
 }
 
 function snapToRouteIfClose(pos, maxSnapMeters = 22) {
@@ -2115,18 +2146,32 @@ function handleGpsFix(rawLat, rawLng, rawAccuracy, speedMps, rawHeading, timesta
 
         if (!isStationaryDrift) {
             lastDisplayedUserPos = pos;
-            smoothMoveMarker(userMarker, pos);
-            if (navFollowing && activeRouteDestination) {
-                if (activeTravelMode === "DRIVING" && navCompassRotate) {
-                    const roadInfo = getRouteRoadInfo(pos);
-                    if (roadInfo && roadInfo.roadBearing != null) {
-                        currentRoadHeading = smoothAngle(currentRoadHeading, roadInfo.roadBearing, 0.35);
-                    }
-                    applyNavCamera(pos, null, currentRoadHeading);
+            const nowTick = performance.now();
+            const deltaMs = lastGpsAnimTickMs > 0 ? (nowTick - lastGpsAnimTickMs) : 950;
+            lastGpsAnimTickMs = nowTick;
+            const isMovingFast = (speedMps != null && !isNaN(speedMps) && speedMps >= 2.0) || movedMeters >= 6;
+            const animDuration = isMovingFast
+                ? Math.max(700, Math.min(1150, deltaMs * 0.98))
+                : 600;
+
+            let targetHeading = null;
+            if (navFollowing && activeRouteDestination && activeTravelMode === "DRIVING" && navCompassRotate) {
+                const roadInfo = getRouteRoadInfo(pos, 35);
+                if (roadInfo && roadInfo.roadBearing != null) {
+                    targetHeading = smoothAngle(currentRoadHeading, roadInfo.roadBearing, 0.35);
+                    currentRoadHeading = targetHeading;
                 } else {
-                    map.panTo(pos);
+                    targetHeading = currentRoadHeading;
                 }
             }
+
+            smoothMoveMarker(userMarker, pos, {
+                duration: animDuration,
+                linear: isMovingFast,
+                followCamera: Boolean(navFollowing && activeRouteDestination),
+                targetHeading,
+                trimRoute: Boolean(activeRouteDestination && routePolyline),
+            });
         }
     }
 
@@ -2545,11 +2590,10 @@ async function showRoute(startPos, endPos, options = {}) {
         updateTurnByTurnUI(startPos);
 
         if (navMeta && chosen.distanceMeters != null) {
-            const modeIcon = activeTravelMode === "WALKING" ? "🚶" : "🚗";
             const distText = chosen.distanceMeters < 1000
                 ? `${Math.round(chosen.distanceMeters)} m`
                 : `${(chosen.distanceMeters / 1000).toFixed(1)} km`;
-            navMeta.textContent = `${modeIcon} ${distText}${formatDuration(chosen.duration)} · +15 Coin çatma bonusu`;
+            navMeta.textContent = `${distText}${formatDuration(chosen.duration)} · +15 Coin`;
         }
     } else if (navMeta) {
         activeRouteSteps = [];
@@ -2984,7 +3028,7 @@ function getCookie(name) {
     return cookieValue;
 }
 
-function smoothMoveMarker(marker, targetPos) {
+function smoothMoveMarker(marker, targetPos, opts = {}) {
     if (userMarkerRafId) {
         cancelAnimationFrame(userMarkerRafId);
         userMarkerRafId = null;
@@ -2998,18 +3042,28 @@ function smoothMoveMarker(marker, targetPos) {
             marker.position = targetPos;
         }
         if (userAccuracyCircle) userAccuracyCircle.setCenter(targetPos);
+        if (opts.trimRoute) trimPassedRoutePolyline(targetPos);
+        if (opts.followCamera) applyNavCamera(targetPos, null, opts.targetHeading);
         return;
     }
 
     const startTime = performance.now();
-    const duration = 550;
+    const duration = opts.duration || 900;
+    const useLinear = Boolean(opts.linear);
+    const startHeading = (typeof map !== "undefined" && map && typeof map.getHeading === "function")
+        ? (map.getHeading() || 0)
+        : (opts.targetHeading || 0);
+    let headingDiff = 0;
+    if (opts.targetHeading != null) {
+        headingDiff = ((opts.targetHeading - startHeading + 540) % 360) - 180;
+    }
 
     function animate(currentTime) {
         const progress = Math.min((currentTime - startTime) / duration, 1);
-        const ease = 1 - Math.pow(1 - progress, 3);
+        const factor = useLinear ? progress : (1 - Math.pow(1 - progress, 3));
 
-        const currentLat = startPos.lat + (targetPos.lat - startPos.lat) * ease;
-        const currentLng = startPos.lng + (targetPos.lng - startPos.lng) * ease;
+        const currentLat = startPos.lat + (targetPos.lat - startPos.lat) * factor;
+        const currentLng = startPos.lng + (targetPos.lng - startPos.lng) * factor;
         const curPos = { lat: currentLat, lng: currentLng };
 
         if (typeof marker.setPosition === "function") {
@@ -3019,6 +3073,15 @@ function smoothMoveMarker(marker, targetPos) {
         }
         if (userAccuracyCircle) {
             userAccuracyCircle.setCenter(curPos);
+        }
+        if (opts.trimRoute) {
+            trimPassedRoutePolyline(curPos);
+        }
+        if (opts.followCamera && navFollowing && activeRouteDestination) {
+            const frameHeading = opts.targetHeading != null
+                ? normalizeHeading(startHeading + headingDiff * factor)
+                : null;
+            applyNavCamera(curPos, null, frameHeading);
         }
 
         if (progress < 1) {

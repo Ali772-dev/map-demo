@@ -1082,6 +1082,50 @@ html, body {
     color: #4cc38a;
 }
 
+/* Option 1 — Amber Flame Badge (Restoran 3+ Gün Serisi) */
+.spot-marker.has-streak,
+body.map-theme-dark .spot-marker.has-streak:not(.is-collected),
+body.map-theme-light .spot-marker.has-streak:not(.is-collected) {
+    border: 1.5px solid #f59e0b;
+    box-shadow: 0 0 14px rgba(245, 158, 11, 0.42), 0 8px 22px rgba(0, 0, 0, 0.5);
+}
+
+.spot-marker.has-streak::after {
+    border-top-color: #f59e0b;
+}
+
+.spot-streak-badge {
+    position: absolute;
+    top: -11px;
+    right: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1.5px 6px;
+    border-radius: 999px;
+    background: #171411;
+    border: 1.2px solid #f59e0b;
+    color: #fbbf24;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+    box-shadow: 0 0 8px rgba(245, 158, 11, 0.45);
+    pointer-events: none;
+    z-index: 2;
+}
+
+.spot-streak-badge svg {
+    flex-shrink: 0;
+    color: #fb923c;
+}
+
+.spot-marker.is-compact .spot-streak-badge {
+    right: 2px;
+    padding: 1px 5px;
+    font-size: 9.5px;
+}
+
 .mystery-box-marker {
     position: relative;
     display: inline-flex;

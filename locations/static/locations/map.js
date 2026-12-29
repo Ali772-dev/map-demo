@@ -2696,6 +2696,7 @@ const SPOT_CATEGORY_SVG = {
 };
 
 const SPOT_CHECK_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+const SPOT_FLAME_SVG = `<svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M12.7 2.3c.3 2.5-.9 4.4-2.4 5.9-1.5 1.5-2.8 3.2-2.8 5.6 0 2.5 2 4.7 4.5 4.7s4.5-2.1 4.5-4.7c0-1.6-.7-3.1-1.7-4.3-.2 1.2-.9 2.1-1.8 2.5.4-2.2-.2-4.6-1.9-6.6.6-1.1 1.1-2.1 1.6-3.1zM12 22c-4.1 0-7.5-3.3-7.5-7.6 0-3.4 1.9-5.8 3.8-7.7 1.4-1.4 2.6-2.8 2.4-4.7 0-.5.5-.8.9-.5 3.6 2.5 5.4 5.6 5.2 8.7.6-.6 1-1.3 1.2-2.1.1-.4.7-.5.9-.1 1.1 1.7 1.6 3.8 1.6 6.4 0 4.3-3.4 7.6-8.5 7.6z"/></svg>`;
 
 function createSpotMarkerElement(spot) {
     const cat = spot.category || "landmark";
@@ -2704,11 +2705,18 @@ function createSpotMarkerElement(spot) {
     const el = document.createElement("div");
     const zoomNow = (typeof map !== "undefined" && map && typeof map.getZoom === "function") ? map.getZoom() : 16;
     const isCompact = zoomNow < 15;
-    el.className = `spot-marker cat-${cat}${spot.collected ? " is-collected" : ""}${isCompact ? " is-compact" : ""}`;
-    el.innerHTML = spot.collected
+    const streakDays = (cat === "restaurant") ? (Number(spot.restaurant_streak) || 0) : 0;
+    const hasStreak = streakDays >= 3;
+    el.className = `spot-marker cat-${cat}${spot.collected ? " is-collected" : ""}${isCompact ? " is-compact" : ""}${hasStreak ? " has-streak" : ""}`;
+    const streakBadgeHtml = hasStreak
+        ? `<span class="spot-streak-badge">${SPOT_FLAME_SVG}<span>${streakDays}</span></span>`
+        : "";
+    el.innerHTML = (spot.collected
         ? `<span class="spot-m-ico">${SPOT_CHECK_SVG}</span><span class="spot-m-name">${escapeHtml(shortName)}</span>`
-        : `<span class="spot-m-ico">${iconSvg}</span><span class="spot-m-amt">+${spot.amount}</span><span class="spot-m-sep">·</span><span class="spot-m-name">${escapeHtml(shortName)}</span>`;
-    el.title = `${shortName} (+${spot.amount} Coin)`;
+        : `<span class="spot-m-ico">${iconSvg}</span><span class="spot-m-amt">+${spot.amount}</span><span class="spot-m-sep">·</span><span class="spot-m-name">${escapeHtml(shortName)}</span>`) + streakBadgeHtml;
+    el.title = hasStreak
+        ? `${shortName} (+${spot.amount} Coin · Seri: ${streakDays} gün)`
+        : `${shortName} (+${spot.amount} Coin)`;
     return el;
 }
 
@@ -2778,6 +2786,12 @@ function openSpotSidebar(spot) {
         const stayBadge = (spot.min_stay_minutes && spot.min_stay_minutes > 0)
             ? `<span class="spot-pill">Min. qalma: ${spot.min_stay_minutes} dəq</span>`
             : "";
+        const rStreak = (spot.category === "restaurant") ? (Number(spot.restaurant_streak) || 0) : 0;
+        const streakPill = rStreak >= 3
+            ? `<span class="spot-pill" style="background:rgba(245,158,11,0.16); color:#fbbf24; border-color:rgba(245,158,11,0.45); display:inline-flex; align-items:center; gap:4px;">${SPOT_FLAME_SVG} Seri: ${rStreak} gün (+15 Coin)</span>`
+            : (rStreak > 0
+                ? `<span class="spot-pill" style="color:#fbbf24; border-color:rgba(245,158,11,0.28);">Seri: ${rStreak}/3 gün</span>`
+                : "");
         const cooldownBadge = (spot.collected && spot.next_reset_label)
             ? `<span class="spot-pill visited">Yenilənmə: ${escapeHtml(spot.next_reset_label)}</span>`
             : (spot.collected
@@ -2786,6 +2800,7 @@ function openSpotSidebar(spot) {
         badgesDiv.innerHTML = `
             <span class="spot-pill">${escapeHtml(spot.category_label || meta.label)}</span>
             ${cooldownBadge}
+            ${streakPill}
             ${stayBadge}
         `;
     }
@@ -2938,6 +2953,7 @@ function collectCoin(spot, userPos = null, manualAttempt = false) {
             if (data.next_reset_label !== undefined) spot.next_reset_label = data.next_reset_label;
             if (data.claims_today !== undefined) spot.claims_today = data.claims_today;
             if (data.daily_cap !== undefined) spot.daily_cap = data.daily_cap;
+            if (data.restaurant_streak !== undefined) spot.restaurant_streak = data.restaurant_streak;
             if (spot.marker) {
                 spot.marker.content = createSpotMarkerElement(spot);
             }

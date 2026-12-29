@@ -2180,6 +2180,7 @@ def get_coins(request):
         now_utc = timezone.now()
         lang = _get_user_lang(request)
         recent_claims_by_coin = {}
+        restaurant_visits_by_coin = {}
         if request.user.is_authenticated:
             cutoff = now_utc - timedelta(hours=48)
             for cid, ts in CollectedCoin.objects.filter(
@@ -2188,11 +2189,22 @@ def get_coins(request):
             ).values_list('coin_id', 'collected_at'):
                 recent_claims_by_coin.setdefault(cid, []).append(ts)
 
+            visit_cutoff_date = timezone.localdate() - timedelta(days=31)
+            for cid, vdate in SpotVisit.objects.filter(
+                user=request.user,
+                coin__category='restaurant',
+                visit_date__gte=visit_cutoff_date,
+            ).values_list('coin_id', 'visit_date'):
+                restaurant_visits_by_coin.setdefault(cid, set()).add(vdate)
+
         coins = []
         for c in coins_queryset:
+            r_streak = 0
             if request.user.is_authenticated:
                 cd = _compute_spot_cooldown(c, recent_claims_by_coin.get(c.id, []), now_utc=now_utc, lang=lang)
                 is_locked = not cd["can_collect"]
+                if c.category == "restaurant":
+                    r_streak = _compute_restaurant_streak(restaurant_visits_by_coin.get(c.id, set()), cd["local_date"])
             else:
                 cd = {"remaining_seconds": 0, "next_reset_label": "", "claims_today": 0, "daily_cap": 2 if c.category == "restaurant" else 1}
                 is_locked = False
@@ -2215,10 +2227,29 @@ def get_coins(request):
                 'next_reset_label': cd["next_reset_label"],
                 'claims_today': cd["claims_today"],
                 'daily_cap': cd["daily_cap"],
+                'restaurant_streak': r_streak,
+                'streak_bonus': 15 if r_streak >= 3 else 0,
             })
         return JsonResponse(coins, safe=False)
     except Exception:
         return JsonResponse([], safe=False)
+
+
+def _compute_restaurant_streak(visit_dates, local_today):
+    """Restoran/kafe üçün ardıcıl gün seriyasını hesablayır (bugün və ya dünəndən geriyə)."""
+    if not visit_dates:
+        return 0
+    if local_today in visit_dates:
+        cursor = local_today
+    elif (local_today - timedelta(days=1)) in visit_dates:
+        cursor = local_today - timedelta(days=1)
+    else:
+        return 0
+    streak = 0
+    while cursor in visit_dates:
+        streak += 1
+        cursor -= timedelta(days=1)
+    return streak
 
 
 def _get_spot_timezone(lat, lng):
@@ -2444,12 +2475,33 @@ def collect_coin(request, coin_id):
 
                 coin_amount = getattr(coin, 'amount', 15)
                 new_claim = CollectedCoin.objects.create(user=request.user, coin=coin)
-                SpotVisit.objects.get_or_create(
+                _, visit_created = SpotVisit.objects.get_or_create(
                     user=request.user,
                     coin=coin,
                     visit_date=local_date,
                 )
                 msg = _t_msg("coin_collected", lang, name=coin.name, amount=coin_amount)
+
+                restaurant_streak = 0
+                restaurant_streak_bonus = 0
+                if getattr(coin, "category", "") == "restaurant":
+                    v_dates = set(
+                        SpotVisit.objects.filter(
+                            user=request.user,
+                            coin=coin,
+                            visit_date__gte=local_date - timedelta(days=31),
+                        ).values_list("visit_date", flat=True)
+                    )
+                    restaurant_streak = _compute_restaurant_streak(v_dates, local_date)
+                    if visit_created and restaurant_streak >= 3:
+                        restaurant_streak_bonus = 15
+                        coin_amount += restaurant_streak_bonus
+                        s_msg = {
+                            "az": f" (+{restaurant_streak_bonus} Restoran Serisi · {restaurant_streak} gün)",
+                            "tr": f" (+{restaurant_streak_bonus} Restoran Serisi · {restaurant_streak} gün)",
+                            "en": f" (+{restaurant_streak_bonus} Restaurant Streak · {restaurant_streak}d)",
+                        }
+                        msg += s_msg.get(lang, s_msg["az"])
 
                 wallet.add_coins(coin_amount)
                 _check_friend_same_spot(request.user, coin, local_date)
@@ -2475,6 +2527,8 @@ def collect_coin(request, coin_id):
                 "next_reset_label": after_cd["next_reset_label"],
                 "claims_today": after_cd["claims_today"],
                 "daily_cap": after_cd["daily_cap"],
+                "restaurant_streak": restaurant_streak,
+                "restaurant_streak_bonus": restaurant_streak_bonus,
                 "message": msg,
             })
 

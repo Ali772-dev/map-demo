@@ -5309,15 +5309,77 @@ def steps_sync_view(request):
     if incoming_steps < 0 or incoming_steps > 80000:
         return JsonResponse({"status": "error", "message": "Out of range"}, status=400)
 
-    today = _get_user_local_date(request.user)
+    now_utc = timezone.now()
+    prof = Profile.objects.filter(user=request.user).only("latitude", "longitude").first()
+    if prof and prof.latitude is not None and prof.longitude is not None:
+        user_tz = _get_spot_timezone(prof.latitude, prof.longitude)
+    else:
+        from datetime import timezone as dt_timezone
+        user_tz = dt_timezone(timedelta(hours=4))
+    local_now = now_utc.astimezone(user_tz)
+    today = local_now.date()
+
     with transaction.atomic():
         record, _ = DailyStepRecord.objects.select_for_update().get_or_create(
             user=request.user,
             step_date=today,
         )
+        if incoming_steps > record.steps and not request.user.is_superuser:
+            delta_steps = incoming_steps - int(record.steps or 0)
+            cheat_reason_detail = None
+
+            if int(record.steps or 0) == 0:
+                # Günün ilk sinxronizasiyası: yerli 00:00-dan keçən vaxta görə fiziki limit + tək sıçrayış limiti
+                local_midnight = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
+                mins_since_midnight = max(1.0, (local_now - local_midnight).total_seconds() / 60.0)
+                max_possible_today = min(80000, int(mins_since_midnight * 180) + 500)
+                if incoming_steps > max_possible_today:
+                    cheat_reason_detail = (
+                        f"Addım Anti-Hile: 00:00-dan {int(mins_since_midnight)} dəq keçib, "
+                        f"göndərilən {incoming_steps} addım fiziki limiti ({max_possible_today}) aşır."
+                    )
+                elif incoming_steps > 25000:
+                    cheat_reason_detail = (
+                        f"Addım Anti-Hile: İlk sinxronizasiyada tək dəfəyə anormal {incoming_steps} addım göndərildi."
+                    )
+            else:
+                # Əvvəlki sinxronizasiyadan keçən vaxta görə maksimum insan addım sürəti (220 addım/dəq + 250 tampon)
+                elapsed_sec = max(1.0, (now_utc - record.updated_at).total_seconds())
+                max_allowed_delta = int((elapsed_sec / 60.0) * 220) + 250
+                if delta_steps > max_allowed_delta:
+                    cheat_reason_detail = (
+                        f"Addım Anti-Hile: {int(elapsed_sec)} san ərzində +{delta_steps} addım sıçraması "
+                        f"(icazə verilən maks: {max_allowed_delta})."
+                    )
+
+            if cheat_reason_detail:
+                recent_dup = CheatAlert.objects.filter(
+                    user=request.user,
+                    reason="rapid_claims",
+                    created_at__gte=now_utc - timedelta(minutes=10),
+                ).exists()
+                if not recent_dup:
+                    CheatAlert.objects.create(
+                        user=request.user,
+                        reason="rapid_claims",
+                        details=cheat_reason_detail,
+                        latitude=float(prof.latitude) if (prof and prof.latitude is not None) else None,
+                        longitude=float(prof.longitude) if (prof and prof.longitude is not None) else None,
+                    )
+                    _notify_admins_cheat(request.user, "Addım Anti-Hile", cheat_reason_detail)
+                blocked_map = {
+                    "az": "Anormal addım artımı aşkarlandı və Anti-Hile tərəfindən bloklandı.",
+                    "tr": "Anormal adım artışı tespit edildi ve Anti-Hile tarafından engellendi.",
+                    "en": "Abnormal step spike detected and blocked by Anti-Cheat.",
+                }
+                return JsonResponse(
+                    {"status": "error", "message": blocked_map.get(lang, blocked_map["az"])},
+                    status=403,
+                )
+
         if incoming_steps > record.steps:
             record.steps = incoming_steps
-            record.save(update_fields=["steps"])
+            record.save(update_fields=["steps", "updated_at"])
 
     return JsonResponse({"status": "ok", **_build_steps_payload(request.user, lang)})
 
